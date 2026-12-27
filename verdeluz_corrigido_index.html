@@ -1,0 +1,2333 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0e1f">
+<title>Frequência Verdeluz — O Observatório da Cidade Verde</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Nunito:wght@500;700;800;900&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
+<style>
+:root {
+  --night: #080d1c;
+  --glass: rgba(14, 20, 38, 0.78);
+  --border: rgba(255, 240, 200, 0.20);
+  --gold: #ffd97d;
+  --firefly: #d8ff75;
+  --cyan: #6ce5ff;
+  --pink: #ff7eb6;
+  --mint: #6ef2a8;
+  --text: #f7f8fc;
+  --muted: #a6b4cf;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+  background: var(--night); color: var(--text);
+  font-family: 'Quicksand', 'Nunito', -apple-system, sans-serif;
+  touch-action: none; overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+button { touch-action: manipulation; }
+#gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 2;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(5, 8, 18, 0.56) 100%);
+}
+
+/* ==================== TELA INICIAL ==================== */
+#startScreen {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 18px;
+  background: radial-gradient(circle at 50% 25%, rgba(28, 48, 72, 0.80), rgba(7, 11, 24, 0.94));
+  backdrop-filter: blur(8px);
+  transition: opacity 0.5s ease;
+}
+#startScreen.hidden { opacity: 0; pointer-events: none; }
+.start-card {
+  width: 100%; max-width: 440px; max-height: 92dvh; overflow-y: auto;
+  background: rgba(13, 19, 36, 0.92);
+  border: 1.5px solid rgba(255, 217, 125, 0.30);
+  border-radius: 26px; padding: 24px 22px; text-align: center;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+}
+.game-kicker {
+  font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--firefly); font-weight: 800; margin-bottom: 4px;
+}
+#titleTapTarget {
+  margin: 0; font-size: 30px; font-weight: 900; line-height: 1.1; cursor: pointer;
+  background: linear-gradient(120deg, #fff5c8 0%, #ffd97d 45%, #8ef6c2 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.start-sub { font-size: 13px; color: var(--muted); margin: 8px 0 18px; line-height: 1.45; }
+.char-select { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.char-card {
+  border: 2px solid var(--border); border-radius: 18px; padding: 14px 10px;
+  background: rgba(255,255,255,0.04); cursor: pointer; transition: all 0.2s;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.char-card:hover { background: rgba(255,255,255,0.08); }
+.char-card.selected {
+  border-color: var(--gold); background: rgba(255, 217, 125, 0.15);
+  box-shadow: 0 0 22px rgba(255, 217, 125, 0.24);
+}
+.char-avatar {
+  width: 56px; height: 56px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 26px;
+  border: 2px solid rgba(255,255,255,0.28);
+}
+.av-carol { background: linear-gradient(145deg, #7c523c, #d9b06f); }
+.av-renato { background: linear-gradient(145deg, #222738, #4b5575); }
+.char-name { font-weight: 800; font-size: 15px; color: #fff; }
+.char-role { font-size: 11px; color: var(--cyan); font-weight: 700; }
+.char-tool { font-size: 10px; color: var(--muted); line-height: 1.3; }
+.room-row {
+  display: flex; gap: 8px; align-items: center; margin-bottom: 14px;
+  background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 14px;
+  border: 1px solid var(--border);
+}
+.room-row label { font-size: 11px; color: var(--muted); white-space: nowrap; font-weight: 700; }
+.room-row input {
+  flex: 1; background: transparent; border: none; color: var(--gold);
+  font-family: inherit; font-size: 16px; font-weight: 800; outline: none;
+  user-select: text; -webkit-user-select: text;
+}
+.btn-start {
+  width: 100%; padding: 14px; border: none; border-radius: 16px;
+  background: linear-gradient(135deg, #f5b942, #ff6fa8);
+  color: #120d1d; font-family: inherit; font-size: 15px; font-weight: 900;
+  cursor: pointer; box-shadow: 0 10px 26px rgba(255, 111, 168, 0.35);
+  transition: transform 0.12s;
+}
+.btn-start:active { transform: scale(0.97); }
+.start-hint { font-size: 11px; color: var(--muted); margin-top: 12px; opacity: 0.85; }
+
+/* ==================== HUD IN-GAME ==================== */
+#hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
+#hud.active { display: block; }
+
+.hud-top {
+  position: absolute; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+}
+.hud-left-stack { display: flex; flex-direction: column; gap: 6px; max-width: 63%; }
+.mission-pill {
+  pointer-events: auto; background: var(--glass); border: 1px solid var(--border);
+  border-radius: 16px; padding: 8px 12px; backdrop-filter: blur(10px);
+  box-shadow: 0 8px 22px rgba(0,0,0,0.35); cursor: pointer;
+}
+.mission-head {
+  display: flex; align-items: center; gap: 6px; font-size: 10px;
+  text-transform: uppercase; letter-spacing: 0.8px; color: var(--firefly); font-weight: 800;
+}
+.mission-text { font-size: 12px; font-weight: 700; color: #fff; margin-top: 2px; line-height: 1.25; }
+.tower-dots { display: flex; gap: 5px; margin-top: 5px; align-items: center; }
+.tdot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3);
+  transition: all 0.4s;
+}
+.tdot.lit { background: var(--gold); border-color: #fff; box-shadow: 0 0 10px var(--gold); }
+.net-badge { font-size: 10px; color: var(--muted); margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.net-dot { width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; }
+.net-dot.ok { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+
+.buff-badge {
+  display: none; align-self: flex-start;
+  background: rgba(255, 190, 80, 0.24); border: 1px solid var(--gold);
+  border-radius: 99px; padding: 4px 10px; font-size: 11px; font-weight: 800; color: var(--gold);
+}
+.buff-badge.show { display: inline-block; }
+
+.hud-top-right { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; }
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 13px;
+  background: var(--glass); border: 1px solid var(--border);
+  color: #fff; font-size: 17px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(10px); position: relative; transition: transform 0.1s;
+}
+.icon-btn:active { transform: scale(0.92); }
+.badge-count {
+  position: absolute; top: -4px; right: -4px;
+  background: var(--pink); color: #fff; font-size: 9px; font-weight: 900;
+  padding: 1px 5px; border-radius: 99px; display: none;
+}
+.badge-count.show { display: block; }
+
+#compassCanvas {
+  position: absolute; top: 58px; right: 10px; width: 76px; height: 76px;
+  border-radius: 50%; background: rgba(10, 15, 30, 0.72);
+  border: 1.5px solid rgba(255, 217, 125, 0.32);
+  pointer-events: none; backdrop-filter: blur(4px);
+}
+
+/* Barra Solo Secreta (invisivel no modo normal!) */
+#soloBar {
+  display: none; pointer-events: auto;
+  position: absolute; top: 140px; right: 10px;
+  background: rgba(16, 12, 34, 0.92); border: 1px solid #c084fc;
+  border-radius: 14px; padding: 7px; flex-direction: column; gap: 5px;
+  width: 134px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+#soloBar.show { display: flex; }
+.solo-title { font-size: 9px; text-transform: uppercase; letter-spacing: 1px; color: #d8b4fe; font-weight: 900; text-align: center; }
+.solo-btn {
+  border: 1px solid rgba(216,180,254,0.35); background: rgba(168,85,247,0.18);
+  color: #fff; border-radius: 9px; padding: 6px; font-family: inherit;
+  font-size: 10px; font-weight: 800; cursor: pointer;
+}
+.solo-btn:active { transform: scale(0.95); }
+
+#worldOverlays { position: fixed; inset: 0; pointer-events: none; z-index: 8; overflow: hidden; }
+.speech-bubble {
+  position: absolute; transform: translate(-50%, -100%);
+  background: rgba(255, 252, 242, 0.96); color: #191828;
+  padding: 5px 11px; border-radius: 14px; font-size: 12px; font-weight: 800;
+  white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.4); border: 2px solid var(--gold);
+}
+.speech-bubble::after {
+  content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%);
+  border-left: 6px solid transparent; border-right: 6px solid transparent;
+  border-top: 6px solid var(--gold);
+}
+.name-tag {
+  position: absolute; transform: translate(-50%, -100%);
+  font-size: 10px; font-weight: 800; color: #fff;
+  text-shadow: 0 1px 4px #000; background: rgba(10,14,28,0.55);
+  padding: 2px 7px; border-radius: 99px;
+}
+
+#zoneBanner {
+  position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+  background: rgba(12, 18, 36, 0.88); border: 1px solid rgba(255, 217, 125, 0.45);
+  padding: 7px 16px; border-radius: 99px; font-size: 13px; font-weight: 800;
+  color: var(--gold); opacity: 0; transition: opacity 0.35s; pointer-events: none;
+  white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+#zoneBanner.show { opacity: 1; }
+
+#actionPrompt {
+  position: absolute; bottom: 144px; left: 50%; transform: translateX(-50%);
+  pointer-events: auto; display: none;
+  background: linear-gradient(135deg, rgba(255, 217, 125, 0.96), rgba(255, 165, 92, 0.96));
+  color: #161024; padding: 9px 18px; border-radius: 99px;
+  font-size: 13px; font-weight: 900; border: 2px solid #fff;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5); cursor: pointer;
+  white-space: nowrap; animation: floatPrompt 1.6s ease-in-out infinite;
+}
+#actionPrompt.show { display: block; }
+@keyframes floatPrompt {
+  0%,100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -4px); }
+}
+
+/* Joystick + Controles Direitos */
+#joystickZone {
+  position: absolute; left: 16px; bottom: max(18px, env(safe-area-inset-bottom));
+  width: 120px; height: 120px; pointer-events: auto;
+  border-radius: 50%; background: rgba(255,255,255,0.08);
+  border: 2px solid rgba(255, 240, 200, 0.24); backdrop-filter: blur(4px);
+}
+#joystickKnob {
+  position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+  margin-left: -24px; margin-top: -24px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff5d6, #f0b958);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+}
+
+.right-controls {
+  position: absolute; right: 14px; bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  pointer-events: auto;
+}
+.emote-strip { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 220px; }
+.em-btn {
+  background: var(--glass); border: 1px solid var(--border); color: #fff;
+  border-radius: 12px; padding: 6px 9px; font-size: 12px; font-weight: 800;
+  cursor: pointer; backdrop-filter: blur(8px); font-family: inherit;
+}
+.em-btn.active { border-color: var(--pink); background: rgba(255, 126, 182, 0.30); }
+.em-btn:active { transform: scale(0.92); }
+.main-pad { display: flex; gap: 9px; align-items: flex-end; }
+.act-circle {
+  width: 56px; height: 56px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.32);
+  color: #fff; font-family: inherit; font-weight: 900; font-size: 11px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,0.45); transition: transform 0.08s;
+}
+.act-circle:active { transform: scale(0.92); }
+.btn-tool { background: linear-gradient(145deg, #2cb5e8, #1a6bb8); }
+.btn-tool.aligner { background: linear-gradient(145deg, #f5b942, #d97706); color: #1b1004; }
+.btn-jump { width: 50px; height: 50px; background: linear-gradient(145deg, #4b5575, #2b3148); }
+.btn-use { width: 62px; height: 62px; background: linear-gradient(145deg, #ff6fa8, #c026d3); font-size: 12px; }
+
+/* Chat Rapido + Chips fofos */
+.chat-wrap {
+  position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%;
+  transform: translateX(-50%); pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+}
+@media (max-width: 740px) {
+  .chat-wrap { bottom: 146px; left: 16px; transform: none; align-items: flex-start; }
+}
+.quick-chips { display: flex; gap: 4px; flex-wrap: wrap; max-width: 230px; }
+.qchip {
+  background: rgba(14, 20, 38, 0.72); border: 1px solid var(--border); color: var(--gold);
+  border-radius: 99px; padding: 3px 8px; font-size: 10px; font-weight: 800; cursor: pointer;
+  font-family: inherit; backdrop-filter: blur(6px);
+}
+.qchip:active { transform: scale(0.94); }
+.chat-bar {
+  display: flex; gap: 6px; align-items: center;
+  background: var(--glass); border: 1px solid var(--border);
+  padding: 4px 6px; border-radius: 99px; backdrop-filter: blur(10px);
+}
+.chat-bar input {
+  width: 142px; background: transparent; border: none; color: #fff;
+  font-family: inherit; font-size: 16px; font-weight: 700; outline: none;
+  padding: 2px 6px; user-select: text; -webkit-user-select: text;
+}
+.chat-bar button {
+  background: var(--pink); border: none; color: #fff; border-radius: 99px;
+  padding: 5px 10px; font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer;
+}
+
+/* ==================== MODAIS ==================== */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 40; display: none;
+  align-items: center; justify-content: center; padding: 16px;
+  background: rgba(5, 8, 18, 0.74); backdrop-filter: blur(6px);
+}
+.modal-backdrop.show { display: flex; }
+.modal-card {
+  width: 100%; max-width: 460px; max-height: 85dvh; overflow-y: auto;
+  background: rgba(15, 22, 42, 0.96); border: 1.5px solid rgba(255, 217, 125, 0.35);
+  border-radius: 24px; padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+}
+.modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.modal-head h2 { margin: 0; font-size: 18px; color: var(--gold); }
+.close-x {
+  background: rgba(255,255,255,0.1); border: none; color: #fff;
+  width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer;
+}
+
+#dialogBox {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+  width: calc(100% - 28px); max-width: 520px; z-index: 35; display: none;
+  background: rgba(13, 19, 36, 0.96); border: 2px solid var(--gold);
+  border-radius: 20px; padding: 16px 18px; box-shadow: 0 18px 46px rgba(0,0,0,0.7);
+  pointer-events: auto;
+}
+#dialogBox.show { display: block; }
+.dlg-speaker { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--firefly); font-weight: 900; margin-bottom: 5px; }
+.dlg-body { font-size: 14px; line-height: 1.5; color: #fff; }
+.dlg-foot { display: flex; justify-content: flex-end; margin-top: 12px; gap: 8px; }
+.dlg-btn {
+  background: linear-gradient(135deg, #ffd97d, #f59e0b); color: #161024;
+  border: none; border-radius: 12px; padding: 8px 16px; font-family: inherit;
+  font-size: 12px; font-weight: 900; cursor: pointer;
+}
+
+.j-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.j-tab {
+  background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+  color: var(--muted); padding: 8px 4px; border-radius: 10px;
+  font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer;
+}
+.j-tab.on { background: var(--gold); color: #141022; border-color: transparent; }
+.j-list { display: flex; flex-direction: column; gap: 10px; }
+.j-item { background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 14px; padding: 11px 13px; }
+.j-item h4 { margin: 0 0 4px; font-size: 13px; color: var(--gold); }
+.j-item p { margin: 0; font-size: 12px; color: #e2e8f0; line-height: 1.45; }
+.j-item.done { border-color: rgba(110, 242, 168, 0.48); }
+
+.polaroid-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.polaroid-frame {
+  background: #fdfaf2; color: #221c2c; padding: 8px 8px 10px; border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.45); text-align: center;
+}
+.polaroid-frame img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 3px; display: block; background: #0c1024; }
+.polaroid-cap { font-family: 'Caveat', cursive; font-size: 16px; font-weight: 700; margin-top: 6px; line-height: 1.1; }
+.polaroid-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; font-size: 9px; color: #64748b; }
+.polaroid-dl { color: #b45309; font-weight: 800; text-decoration: none; cursor: pointer; background: none; border: none; font-size: 10px; padding: 0; }
+#polaroidFlash { position: fixed; inset: 0; background: #fff; z-index: 60; opacity: 0; pointer-events: none; transition: opacity 0.35s; }
+#polaroidFlash.flash { opacity: 0.92; transition: none; }
+
+.tune-meter { height: 18px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; margin: 12px 0; border: 1px solid var(--border); }
+.tune-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ef4444, #f59e0b, #4ade80); transition: width 0.1s; }
+.tune-slider { width: 100%; accent-color: var(--gold); height: 28px; }
+
+#telescopeModal {
+  position: fixed; inset: 0; z-index: 55; display: none;
+  background: radial-gradient(circle at center, #0e1a3a 0%, #03060f 75%);
+  flex-direction: column; align-items: center; justify-content: center; padding: 18px;
+}
+#telescopeModal.show { display: flex; }
+#skyCanvas {
+  width: min(86vw, 350px); height: min(86vw, 350px);
+  border-radius: 50%; border: 4px solid rgba(255, 217, 125, 0.55);
+  box-shadow: 0 0 60px rgba(108, 229, 255, 0.28), inset 0 0 40px rgba(0,0,0,0.8);
+}
+.climax-note {
+  max-width: 440px; text-align: center; margin-top: 14px;
+  background: rgba(12, 18, 36, 0.88); border: 1px solid rgba(255, 217, 125, 0.38);
+  border-radius: 18px; padding: 14px 18px;
+}
+.climax-note h3 { margin: 0 0 6px; color: var(--gold); font-size: 16px; }
+.climax-note p { margin: 0; font-size: 13px; color: #e2e8f0; line-height: 1.5; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div class="vignette"></div>
+<div id="worldOverlays"></div>
+<div id="polaroidFlash"></div>
+
+<!-- ==================== TELA INICIAL ==================== -->
+<div id="startScreen">
+  <div class="start-card">
+    <div class="game-kicker">Maquete Viva • Aventura Cooperativa 3D</div>
+    <h1 id="titleTapTarget">Frequência Verdeluz</h1>
+    <p class="start-sub">
+      A cidade no topo da colina perdeu o sinal sob a neblina. Explorem juntos, sigam os vagalumes, religuem as 4 torres e reacendam as constelações no Observatório.
+    </p>
+    <div class="char-select">
+      <div class="char-card selected" id="pickCarol" onclick="selectChar('carol')">
+        <div class="char-avatar av-carol">✨</div>
+        <div class="char-name">Carol</div>
+        <div class="char-role">A Sintonizadora</div>
+        <div class="char-tool">Receptor de Frequência<br>(Radar &amp; Runas Ocultas)</div>
+      </div>
+      <div class="char-card" id="pickRenato" onclick="selectChar('renato')">
+        <div class="char-avatar av-renato">🏮</div>
+        <div class="char-name">Renato</div>
+        <div class="char-role">O Cartógrafo</div>
+        <div class="char-tool">Alinhador de Luz<br>(Lanterna, Antenas &amp; Espelhos)</div>
+      </div>
+    </div>
+    <div class="room-row">
+      <label for="roomCode">Frequência da Sala:</label>
+      <input id="roomCode" value="verdeluz_rc_9482" maxlength="24">
+    </div>
+    <button class="btn-start" onclick="startGame()">Entrar em Verdeluz</button>
+    <div class="start-hint">Funciona ao vivo entre dois celulares • Progresso salvo automaticamente</div>
+  </div>
+</div>
+
+<!-- ==================== HUD IN-GAME ==================== -->
+<div id="hud">
+  <div class="hud-top">
+    <div class="hud-left-stack">
+      <div class="mission-pill" onclick="openJournal('missions')">
+        <div class="mission-head">
+          <span>✦ Missão Atual</span>
+          <span class="net-badge"><span class="net-dot" id="netDot"></span><span id="netLabel">Conectando...</span></span>
+        </div>
+        <div class="mission-text" id="missionText">Explorem a Praça Central e sigam para as 4 torres</div>
+        <div class="tower-dots">
+          <span class="tdot" id="td0" title="Estufas"></span>
+          <span class="tdot" id="td1" title="Passarelas"></span>
+          <span class="tdot" id="td2" title="Jardim Dourado"></span>
+          <span class="tdot" id="td3" title="Estação"></span>
+          <span style="font-size:10px;color:var(--muted);margin-left:4px" id="towerCountLbl">0/4 Torres</span>
+        </div>
+      </div>
+      <div class="buff-badge" id="buffBadge">⚡ Lanche da Madrugada: 60s</div>
+    </div>
+
+    <div class="hud-top-right">
+      <button class="icon-btn" id="btnCam" onclick="takePolaroid()" title="Câmera Polaroid">📷</button>
+      <button class="icon-btn" id="btnJournal" onclick="openJournal('missions')" title="Caderno de Viagem">📖<span class="badge-count" id="journalBadge">0</span></button>
+      <button class="icon-btn" id="btnAudio" onclick="toggleAudio()" title="Som Lo-Fi">🔊</button>
+      <button class="icon-btn" onclick="adjustZoom(3)" title="Afastar Câmera">➖</button>
+      <button class="icon-btn" onclick="adjustZoom(-3)" title="Aproximar Câmera">➕</button>
+      <button class="icon-btn" onclick="centerCamera()" title="Resetar Câmera e Zoom">🧭</button>
+    </div>
+  </div>
+
+  <canvas id="compassCanvas" width="152" height="152"></canvas>
+
+  <!-- Barra Secreta de Modo Solo (5 toques no titulo ou ?solo=1) -->
+  <div id="soloBar">
+    <div class="solo-title">★ Modo Teste Solo</div>
+    <button class="solo-btn" onclick="soloSwapChar()">Trocar Boneco</button>
+    <button class="solo-btn" onclick="soloBringPartner()">Trazer Parceiro</button>
+    <button class="solo-btn" id="btnSoloPin" onclick="soloTogglePin()">Fixar: OFF</button>
+    <button class="solo-btn" onclick="soloNextTower()">Ir Próx. Torre</button>
+    <button class="solo-btn" onclick="soloUnlockAll()">Liberar Observ.</button>
+    <button class="solo-btn" style="background:rgba(239,68,68,0.28)" onclick="soloResetSave()">Resetar Save</button>
+  </div>
+
+  <div id="zoneBanner">Praça Central de Verdeluz</div>
+  <button id="actionPrompt" onclick="triggerInteract()">Interagir</button>
+  <div id="joystickZone"><div id="joystickKnob"></div></div>
+
+  <!-- Chat rápido + chips de 1 toque -->
+  <div class="chat-wrap">
+    <div class="quick-chips">
+      <button class="qchip" onclick="sendQuickChat('Vem cá!')">Vem cá!</button>
+      <button class="qchip" onclick="sendQuickChat('Olha os vagalumes ✨')">Vagalumes ✨</button>
+      <button class="qchip" onclick="sendQuickChat('Pisa ali pra mim!')">Pisa ali!</button>
+      <button class="qchip" onclick="sendQuickChat('Te amo ♥')">Te amo ♥</button>
+    </div>
+    <div class="chat-bar">
+      <input id="chatInput" placeholder="Falar no balão..." maxlength="36">
+      <button onclick="sendChatBubble()">Enviar</button>
+    </div>
+  </div>
+
+  <div class="right-controls">
+    <div class="emote-strip">
+      <button class="em-btn" id="btnHands" onclick="toggleHoldHands()" style="display:none">🤝 Dar a Mão</button>
+      <button class="em-btn" id="btnHug" onclick="doEmote('hug')" style="display:none">🫂 Abraço</button>
+      <button class="em-btn" onclick="doEmote('heart')">💖</button>
+      <button class="em-btn" onclick="doEmote('wave')">👋</button>
+      <button class="em-btn" onclick="doEmote('sit')">🪑</button>
+      <button class="em-btn" onclick="doEmote('silly')">😜</button>
+    </div>
+    <div class="main-pad">
+      <button class="act-circle btn-tool" id="btnTool" onclick="useTool()">📡<span id="toolLbl">Radar</span></button>
+      <button class="act-circle btn-jump" onclick="doJump()">⬆<span>Pular</span></button>
+      <button class="act-circle btn-use" onclick="triggerInteract()">✦<span>Ação</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== CAIXA DE DIALOGO ==================== -->
+<div id="dialogBox">
+  <div class="dlg-speaker" id="dlgSpeaker">Registro de Rádio</div>
+  <div class="dlg-body" id="dlgBody"></div>
+  <div class="dlg-foot">
+    <button class="dlg-btn" onclick="closeDialog()">Continuar</button>
+  </div>
+</div>
+
+<!-- ==================== MODAL CADERNO DE VIAGEM ==================== -->
+<div class="modal-backdrop" id="journalModal" onclick="if(event.target===this)closeJournal()">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>📖 Caderno de Verdeluz</h2>
+      <button class="close-x" onclick="closeJournal()">✕</button>
+    </div>
+    <div class="j-tabs">
+      <button class="j-tab on" data-jt="missions" onclick="switchJournalTab('missions')">Torres</button>
+      <button class="j-tab" data-jt="logs" onclick="switchJournalTab('logs')">Rádio</button>
+      <button class="j-tab" data-jt="secrets" onclick="switchJournalTab('secrets')">Segredos</button>
+      <button class="j-tab" data-jt="photos" onclick="switchJournalTab('photos')">Polaroids</button>
+    </div>
+    <div id="journalContent" class="j-list"></div>
+  </div>
+</div>
+
+<!-- ==================== MODAL SINTONIZAR TORRE 1 (ESTUFAS) ==================== -->
+<div class="modal-backdrop" id="tuneModal" onclick="if(event.target===this)closeTuneModal()">
+  <div class="modal-card" style="text-align:center">
+    <div class="modal-head">
+      <h2>📡 Sintonizar Antena das Estufas</h2>
+      <button class="close-x" onclick="closeTuneModal()">✕</button>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin-top:0">
+      Ajuste o ângulo da antena até a barra de sinal ficar verde. <b style="color:var(--cyan)">Quem tiver o Receptor vê o ângulo exato!</b>
+    </p>
+    <div id="tuneRadarHint" style="font-size:13px;font-weight:800;color:var(--cyan);margin-bottom:8px"></div>
+    <div class="tune-meter"><div class="tune-fill" id="tuneFill"></div></div>
+    <input type="range" class="tune-slider" id="tuneSlider" min="0" max="100" value="15" oninput="onTuneSlide(this.value)">
+    <div id="tuneAngleLbl" style="font-size:12px;color:var(--gold);font-weight:800;margin-bottom:12px">Ângulo: 15°</div>
+    <button class="btn-start" id="btnTuneConfirm" onclick="confirmTuneTower()" style="opacity:0.45" disabled>Travar Frequência</button>
+  </div>
+</div>
+
+<!-- ==================== MODAL TELESCOPIO FINAL ==================== -->
+<div id="telescopeModal">
+  <canvas id="skyCanvas" width="720" height="720"></canvas>
+  <div class="climax-note">
+    <h3>✦ Frequência Verdeluz Restaurada — 30.12 MHz ✦</h3>
+    <p>
+      As quatro constelações voltaram a brilhar e os vagalumes subiram até o céu.
+      No registro final dos guardiões lê-se:<br>
+      <i style="color:var(--gold)">"Sintonizar de novo e reencontrar o sinal exige paciência, mas a vista no topo — e caminhar lado a lado até aqui — sempre vale a pena."</i>
+    </p>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:12px">
+      <button class="dlg-btn" onclick="saveTelescopePolaroid()">📷 Guardar Foto do Céu</button>
+      <button class="dlg-btn" style="background:rgba(255,255,255,0.16);color:#fff" onclick="closeTelescope()">Voltar à Cidade</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+//  FREQUÊNCIA VERDELUZ — MOTOR 3D COZY MINIATURE DIORAMA + MULTIPLAYER MQTT
+// ============================================================================
+
+const SAVE_PREFIX = "verdeluz_save_v1_";
+let localRole = "carol";
+let roomCode = "verdeluz_rc_9482";
+let soloMode = new URLSearchParams(location.search).get("solo") === "1";
+let soloPinned = false;
+let gameStarted = false;
+let titleTaps = 0, lastTitleTap = 0;
+
+let worldState = {
+  towers: [false, false, false, false],
+  logsFound: [],
+  secretsFound: [],
+  crystalsFound: [false, false, false],
+  mirrorAngles: [0, 1, 2],
+  stationSeq: [],
+  bridgePerm: false,
+  observatoryDone: false,
+  tools: { carol: "radar", renato: "aligner" },
+  polaroids: []
+};
+
+const RADIO_LOGS = [
+  { id: 0, title: "Registro #01 — A Primeira Sintonização", pos: [0, 0, -9], zone: "Praça Central",
+    text: "Diário do Cartógrafo: 'Hoje testamos as quatro torres ao redor de Verdeluz. Quando todas respondem em harmonia, a neblina se abre e o observatório enxerga além das nuvens.'" },
+  { id: 1, title: "Registro #02 — O Jardim Sob o Vidro", pos: [-35, 0, -9], zone: "As Estufas",
+    text: "Diário da Sintonizadora: 'A antena oeste precisa de dois pares de olhos: o Receptor escuta a frequência exata (72°), enquanto o Alinhador gira o prato até o sinal cantar limpo.'" },
+  { id: 2, title: "Registro #03 — Vagalumes da Neblina", pos: [-26, 0, 10], zone: "As Estufas",
+    text: "Diário da Sintonizadora: 'Os vagalumes adoram quem caminha sem pressa. Se passarem pelos arbustos eles seguem vocês — e se pararem juntinhos, eles dançam em espiral.'" },
+  { id: 3, title: "Registro #04 — Pontes de Luz", pos: [-9, 0, -24], zone: "Passarelas",
+    text: "Diário do Cartógrafo: 'Construí as passarelas norte para serem atravessadas em dupla. Um segura a placa de energia embaixo, o outro avança e destrava o caminho lá em cima.'" },
+  { id: 4, title: "Registro #05 — Girassóis ao Anoitecer", pos: [26, 0, -7], zone: "Jardim Dourado",
+    text: "Diário da Sintonizadora: 'Mesmo à noite, os três cristais escondidos entre os girassóis guardam luz solar. Reunindo os três e alinhando os espelhos para a torre, o leste inteiro desperta.'" },
+  { id: 5, title: "Registro #06 — Horário da Estação", pos: [11, 0, 32], zone: "Estação de Hera",
+    text: "Diário do Cartógrafo: 'Na estação sul, os quatro repetidores só respondem na ordem correta. Deixei a sequência gravada em tinta invisível na parede — só o pulso do Receptor revela.'" },
+  { id: 6, title: "Registro #07 — A Grande Estática", pos: [-10, 0, 42], zone: "Estação de Hera",
+    text: "Diário da Sintonizadora: 'Quando a tempestade cortou o sinal, tivemos medo de nunca mais ouvir o outro lado. Mas aprendemos que o silêncio às vezes é só a pausa antes da sintonia voltar.'" },
+  { id: 7, title: "Frequência Oculta — 30.12 MHz", pos: [24, 1.5, -24], zone: "Base da Colina",
+    text: "Transmissão Criptografada (30.12 MHz): 'Palavra-chave de emergência do telescópio confirmada: AMORA. Se estiverem lendo isto juntos, o portão da colina está pronto para vocês dois.'" }
+];
+
+const EASTER_EGGS = [
+  { id: "faixa", title: "A Faixa de Pedestres (08/12)", pos: [-18, 0, 3.2], zone: "Avenida Oeste",
+    caption: "A volta inteira só pra ir na faixa",
+    text: "Placa gasta no poste: 'Registro 08/12 — A Sintonizadora se recusou a cruzar fora da faixa e fez o Cartógrafo dar a volta inteira pela calçada. Foi ali que ele começou a sorrir à toa.'" },
+  { id: "orelhao", title: "O Orelhão da Estação", pos: [-13.5, 0, 30], zone: "Estação de Hera",
+    caption: "Esquecendo o mundo no banco da estação",
+    text: "O telefone público pisca sem parar ao lado de dois sorvetes no banco: 'Sinal ocupado há horas. Quem estava sentado aqui esqueceu completamente de olhar o celular.'" },
+  { id: "girassol", title: "Mirante da Careta Oficial", pos: [47, 0, -11], zone: "Jardim Dourado",
+    caption: "Careta Oficial entre os girassóis",
+    text: "Arquivo Fotográfico encontrado no mirante: 'Primeira viagem longe sozinhos. Os dois guardiões registraram sua pose mais séria (com a língua de fora) no meio do campo de girassóis.'" },
+  { id: "carro", title: "O Carrinho da Madrugada", pos: [15, 0, -22], zone: "Avenida Norte",
+    caption: "Hot roll e torta quente no carro",
+    text: "Duas caixinhas quentinhas no capô do carro prata! Vocês dividem um Rolinho Crocante e uma Fatia Quente com Gotas de Chocolate — velocidade aumentada por 60 segundos!" },
+  { id: "moto", title: "A Moto Vermelha da Colina", pos: [19, 0, -18.5], zone: "Base da Colina",
+    caption: "Visitas tarde da noite só pra fofocar",
+    text: "Uma moto vermelha com o farol quentinho ao lado de um banco aconchegante: 'Registro noturno — Mesmo depois de dias longos, o Cartógrafo pegava a estrada só para conversar, dar dengo e beijinhos antes de voltar.'" }
+];
+
+// ----- WEB AUDIO LO-FI & SFX (OTIMIZADO PARA IPAD / SAFARI IOS) -----
+let audioCtx = null, audioMuted = false, musicTimer = null, masterGain = null, iosAudioEl = null;
+const MASTER_VOL = 0.72;
+
+function unlockIosAudioChannel() {
+  // iPadOS 17+: forca o canal de Midia (funciona mesmo se o iPad estiver no silencioso)
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  // Fallback para iOS/iPadOS anteriores: toca um WAV silencioso minimo no gesto do usuario
+  try {
+    if (!iosAudioEl) {
+      iosAudioEl = document.createElement("audio");
+      iosAudioEl.setAttribute("playsinline", "");
+      iosAudioEl.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    }
+    const pr = iosAudioEl.play();
+    if (pr && pr.catch) pr.catch(() => {});
+  } catch (e) {}
+}
+
+function initAudio() {
+  unlockIosAudioChannel();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!audioCtx) {
+    audioCtx = new AC();
+    const comp = audioCtx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 4;
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = audioMuted ? 0 : MASTER_VOL;
+    masterGain.connect(comp);
+    comp.connect(audioCtx.destination);
+    startLofiLoop();
+  }
+  if (audioCtx.state === "suspended") {
+    try { audioCtx.resume(); } catch (e) {}
+  }
+  // Buffer silencioso sincrono para destravar o AudioContext no Safari
+  try {
+    const buf = audioCtx.createBuffer(1, 1, 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf; src.connect(audioCtx.destination); src.start(0);
+  } catch (e) {}
+}
+
+// Garante destravamento no primeiro toque/clique em qualquer lugar da tela (iOS Safari)
+["touchstart", "pointerdown", "click"].forEach(ev => {
+  window.addEventListener(ev, () => {
+    if (gameStarted && (!audioCtx || audioCtx.state === "suspended")) initAudio();
+  }, { passive: true });
+});
+
+function toggleAudio() {
+  initAudio();
+  audioMuted = !audioMuted;
+  if (masterGain && audioCtx) {
+    masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    masterGain.gain.setTargetAtTime(audioMuted ? 0 : MASTER_VOL, audioCtx.currentTime, 0.05);
+  }
+  document.getElementById("btnAudio").textContent = audioMuted ? "🔇" : "🔊";
+  if (!audioMuted) setTimeout(() => sfxChime(false), 60);
+}
+
+function playTone(freq, dur = 0.35, type = "sine", vol = 0.22, delay = 0) {
+  if (!audioCtx || audioMuted) return;
+  if (audioCtx.state === "suspended") { try { audioCtx.resume(); } catch (e) {} }
+  const t = audioCtx.currentTime + delay;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.025);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(t); osc.stop(t + dur + 0.05);
+}
+
+function sfxChime(golden = false) {
+  const notes = golden ? [523.25, 659.25, 783.99, 1046.5] : [392, 493.88, 587.33];
+  notes.forEach((n, i) => playTone(n, 0.55, "triangle", 0.24, i * 0.085));
+}
+function sfxRadar(golden = false) {
+  playTone(golden ? 660 : 480, 0.24, "sine", 0.22, 0);
+  playTone(golden ? 880 : 620, 0.34, "triangle", 0.18, 0.11);
+}
+function sfxShutter() {
+  playTone(920, 0.05, "square", 0.14, 0);
+  playTone(440, 0.09, "triangle", 0.18, 0.04);
+}
+function sfxJump() { playTone(300, 0.12, "sine", 0.18, 0); playTone(440, 0.15, "triangle", 0.16, 0.05); }
+function sfxError() { playTone(210, 0.18, "sawtooth", 0.14, 0); playTone(165, 0.25, "sawtooth", 0.14, 0.12); }
+
+let lofiStepIdx = 0;
+function playLofiBar() {
+  if (!audioCtx || audioMuted || !gameStarted) return;
+  // Acordes uma oitava acima (otimo para alto-falantes de iPad/celular!)
+  const chords = [
+    [261.63, 329.63, 392.00, 440.00],
+    [246.94, 293.66, 392.00, 493.88],
+    [220.00, 261.63, 329.63, 392.00],
+    [196.00, 261.63, 329.63, 440.00]
+  ];
+  const melody = [523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 440.00];
+  const ch = chords[lofiStepIdx % chords.length];
+  ch.forEach((f, idx) => playTone(f, 2.5, "triangle", 0.085, idx * 0.07));
+  const m = melody[(lofiStepIdx * 2 + Math.floor(Math.random() * 2)) % melody.length];
+  playTone(m, 1.0, "sine", 0.10, 0.75);
+  if (Math.random() < 0.45) {
+    playTone(3950, 0.04, "sine", 0.025, 1.5);
+    playTone(3950, 0.04, "sine", 0.025, 1.59);
+  }
+  lofiStepIdx++;
+}
+
+function startLofiLoop() {
+  if (musicTimer) return;
+  setTimeout(playLofiBar, 350);
+  musicTimer = setInterval(playLofiBar, 2800);
+}
+
+// ----- MULTIPLAYER MQTT OVER WEBSOCKETS -----
+let mqttClient = null;
+let partnerOnline = false;
+let lastPartnerSeen = 0;
+let lastNetSend = 0;
+const clientId = "vdlz_" + Math.random().toString(16).slice(2, 10);
+
+function connectMqtt() {
+  if (typeof mqtt === "undefined") { setNetStatus(false, "Modo Local"); return; }
+  const baseTopic = "verdeluz/" + roomCode.replace(/[^a-zA-Z0-9_-]/g, "");
+  try {
+    mqttClient = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+      clientId, clean: true, reconnectPeriod: 3000, connectTimeout: 6000
+    });
+    mqttClient.on("connect", () => {
+      mqttClient.subscribe(baseTopic + "/#");
+      setNetStatus(true, soloMode ? "Solo + Online" : "Sala Online");
+      publishNet("hello", { role: localRole, state: { ...worldState, polaroids: undefined } });
+    });
+    mqttClient.on("offline", () => setNetStatus(false, "Reconectando..."));
+    mqttClient.on("error", () => setNetStatus(false, "Modo Local"));
+    mqttClient.on("message", (topic, payload) => {
+      try {
+        const msg = JSON.parse(payload.toString());
+        if (!msg || msg.cid === clientId) return;
+        handleNetMessage(topic.split("/").pop(), msg);
+      } catch (e) {}
+    });
+  } catch (e) { setNetStatus(false, "Modo Local"); }
+}
+function setNetStatus(ok, label) {
+  const dot = document.getElementById("netDot"), lbl = document.getElementById("netLabel");
+  if (dot) dot.classList.toggle("ok", ok);
+  if (lbl) lbl.textContent = label;
+}
+function publishNet(sub, data) {
+  if (!mqttClient || !mqttClient.connected) return;
+  const baseTopic = "verdeluz/" + roomCode.replace(/[^a-zA-Z0-9_-]/g, "");
+  mqttClient.publish(baseTopic + "/" + sub, JSON.stringify({ cid: clientId, ...data }));
+}
+function broadcastWorldState() {
+  saveLocal();
+  publishNet("world", { state: { ...worldState, polaroids: undefined } });
+}
+function handleNetMessage(kind, msg) {
+  if (kind === "hello") {
+    partnerOnline = true; lastPartnerSeen = performance.now();
+    setNetStatus(true, "2 Jogadores ♥");
+    if (msg.state) mergeWorldState(msg.state);
+    publishNet("world", { state: { ...worldState, polaroids: undefined } });
+  } else if (kind === "pos") {
+    if (msg.role === localRole) return;
+    partnerOnline = true; lastPartnerSeen = performance.now();
+    setNetStatus(true, "2 Jogadores ♥");
+    const target = players[msg.role];
+    if (target) {
+      target.netTarget.set(msg.x, msg.y, msg.z);
+      target.netRot = msg.r || 0;
+      target.moving = !!msg.m;
+      target.sitting = !!msg.sit;
+      target.holdingHands = !!msg.hh;
+    }
+  } else if (kind === "world" && msg.state) {
+    mergeWorldState(msg.state);
+  } else if (kind === "chat") {
+    showSpeechBubble(msg.role, msg.text); sfxChime(false);
+  } else if (kind === "emote") {
+    triggerVisualEmote(msg.role, msg.em);
+  } else if (kind === "reset") {
+    resetWorldStateData(); applyWorldVisuals(); showBanner("Progresso reiniciado!");
+  }
+}
+function mergeWorldState(remote) {
+  let changed = false;
+  for (let i = 0; i < 4; i++) if (remote.towers && remote.towers[i] && !worldState.towers[i]) { worldState.towers[i] = true; changed = true; }
+  if (remote.logsFound) remote.logsFound.forEach(id => { if (!worldState.logsFound.includes(id)) { worldState.logsFound.push(id); changed = true; } });
+  if (remote.secretsFound) remote.secretsFound.forEach(id => { if (!worldState.secretsFound.includes(id)) { worldState.secretsFound.push(id); changed = true; } });
+  if (remote.crystalsFound) for (let i = 0; i < 3; i++) if (remote.crystalsFound[i] && !worldState.crystalsFound[i]) { worldState.crystalsFound[i] = true; changed = true; }
+  if (remote.mirrorAngles) { worldState.mirrorAngles = [...remote.mirrorAngles]; changed = true; }
+  if (remote.stationSeq && remote.stationSeq.length >= worldState.stationSeq.length) { worldState.stationSeq = [...remote.stationSeq]; changed = true; }
+  if (remote.bridgePerm && !worldState.bridgePerm) { worldState.bridgePerm = true; changed = true; }
+  if (remote.observatoryDone && !worldState.observatoryDone) { worldState.observatoryDone = true; changed = true; }
+  if (remote.tools) { worldState.tools = { ...remote.tools }; changed = true; }
+  if (changed) { saveLocal(); applyWorldVisuals(); }
+}
+function saveLocal() { try { localStorage.setItem(SAVE_PREFIX + roomCode, JSON.stringify(worldState)); } catch (e) {} }
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(SAVE_PREFIX + roomCode);
+    if (raw) worldState = { ...worldState, ...JSON.parse(raw) };
+  } catch (e) {}
+}
+function resetWorldStateData() {
+  worldState = {
+    towers: [false, false, false, false], logsFound: [], secretsFound: [],
+    crystalsFound: [false, false, false], mirrorAngles: [0, 1, 2], stationSeq: [],
+    bridgePerm: false, observatoryDone: false, tools: { carol: "radar", renato: "aligner" }, polaroids: []
+  };
+  saveLocal();
+}
+
+// ============================================================================
+//  TEXTURAS PROCEDURAIS ESTILO MAQUETE GHIBLI (COMPATIVEL COM SAFARI/MOBILE)
+// ============================================================================
+function drawRRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+function makeCanvasTex(size, drawFn, repeat = 1) {
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  drawFn(c.getContext("2d"), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const TEX = {};
+function buildTextures() {
+  TEX.grass = makeCanvasTex(256, (g, s) => {
+    g.fillStyle = "#264d36"; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 550; i++) {
+      g.fillStyle = i % 3 === 0 ? "#2f6043" : (i % 3 === 1 ? "#1e3e2b" : "#3a724d");
+      g.beginPath(); g.arc(Math.random() * s, Math.random() * s, 2 + Math.random() * 5, 0, Math.PI * 2); g.fill();
+    }
+    for (let i = 0; i < 42; i++) {
+      g.fillStyle = i % 2 === 0 ? "#ffeaa0" : "#ffd6e7";
+      g.beginPath(); g.arc(Math.random() * s, Math.random() * s, 1.8, 0, Math.PI * 2); g.fill();
+    }
+  }, 14);
+
+  TEX.cobble = makeCanvasTex(256, (g, s) => {
+    g.fillStyle = "#383b4a"; g.fillRect(0, 0, s, s);
+    const rows = 8, cols = 6;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const ox = (r % 2) * (s / cols / 2);
+        const x = (c * s / cols + ox) % s, y = r * s / rows;
+        const sh = 78 + Math.floor(Math.random() * 26);
+        g.fillStyle = `rgb(${sh + 8}, ${sh + 5}, ${sh + 12})`;
+        drawRRect(g, x + 2, y + 2, s / cols - 5, s / rows - 5, 6);
+        g.fill();
+      }
+    }
+  }, 5);
+
+  TEX.stucco = makeCanvasTex(128, (g, s) => {
+    g.fillStyle = "#d9cbb5"; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 280; i++) {
+      g.fillStyle = i % 2 ? "rgba(180,155,125,0.22)" : "rgba(255,248,235,0.2)";
+      g.fillRect(Math.random() * s, Math.random() * s, 4 + Math.random() * 8, 4 + Math.random() * 8);
+    }
+  }, 1);
+
+  TEX.brick = makeCanvasTex(128, (g, s) => {
+    g.fillStyle = "#5c352d"; g.fillRect(0, 0, s, s);
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) {
+      const ox = (r % 2) * 16;
+      g.fillStyle = r % 2 ? "#8f4b3b" : "#9c5543";
+      g.fillRect((c * 32 + ox) % s + 1, r * 16 + 1, 29, 13);
+    }
+  }, 2);
+
+  TEX.glow = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const gr = g.createRadialGradient(32, 32, 1, 32, 32, 30);
+    gr.addColorStop(0, "rgba(255,255,235,1)");
+    gr.addColorStop(0.28, "rgba(218,255,125,0.85)");
+    gr.addColorStop(0.65, "rgba(180,255,90,0.22)");
+    gr.addColorStop(1, "rgba(180,255,90,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+
+  TEX.heart = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "#ff6ca8";
+    g.beginPath(); g.moveTo(32, 52);
+    g.bezierCurveTo(10, 38, 6, 18, 20, 14); g.bezierCurveTo(28, 12, 32, 20, 32, 22);
+    g.bezierCurveTo(32, 20, 36, 12, 44, 14); g.bezierCurveTo(58, 18, 54, 38, 32, 52);
+    g.fill();
+    return new THREE.CanvasTexture(c);
+  })();
+}
+
+function makeFaceTex(isCarol, expr = "normal") {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = isCarol ? "#f9dcc8" : "#e2ae88"; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = isCarol ? "#6e4b34" : "#241d1a"; g.lineWidth = 4; g.lineCap = "round";
+  g.beginPath(); g.moveTo(30, 44); g.lineTo(48, 42); g.stroke();
+  g.beginPath(); g.moveTo(80, 42); g.lineTo(98, 44); g.stroke();
+
+  if (expr === "happy" || expr === "blink") {
+    g.strokeStyle = "#1c1824"; g.lineWidth = 5;
+    g.beginPath(); g.arc(40, 60, 10, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+    g.beginPath(); g.arc(88, 60, 10, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+  } else {
+    g.fillStyle = "#ffffff";
+    g.beginPath(); g.ellipse(40, 58, 10, 11, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(88, 58, 10, 11, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = isCarol ? "#52c4b8" : "#251c18";
+    g.beginPath(); g.arc(40, 59, 7, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(88, 59, 7, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#151218";
+    g.beginPath(); g.arc(40, 59, 3.6, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(88, 59, 3.6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#ffffff";
+    g.beginPath(); g.arc(37, 55, 2.5, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(85, 55, 2.5, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = "rgba(255, 115, 145, 0.42)";
+  g.beginPath(); g.ellipse(26, 74, 10, 6, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(102, 74, 10, 6, 0, 0, Math.PI * 2); g.fill();
+
+  if (!isCarol) {
+    g.fillStyle = "rgba(42, 33, 28, 0.34)";
+    g.beginPath(); g.arc(64, 96, 30, 0.1 * Math.PI, 0.9 * Math.PI); g.fill();
+    g.fillStyle = "#2b221e";
+    g.beginPath(); g.ellipse(54, 80, 13, 5, -0.15, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(74, 80, 13, 5, 0.15, 0, Math.PI * 2); g.fill();
+  }
+  if (expr === "silly") {
+    g.fillStyle = "#3a1b24"; g.beginPath(); g.arc(64, 88, 9, 0, Math.PI); g.fill();
+    g.fillStyle = "#ff6b98"; g.beginPath(); g.ellipse(68, 96, 8, 10, 0.2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#b5365e"; g.lineWidth = 2; g.beginPath(); g.moveTo(67, 92); g.lineTo(70, 101); g.stroke();
+  } else if (expr === "happy") {
+    g.fillStyle = "#ff789e"; g.beginPath(); g.arc(64, 86, 10, 0, Math.PI); g.fill();
+    g.strokeStyle = "#2b1c22"; g.lineWidth = 3; g.beginPath(); g.arc(64, 86, 10, 0.05 * Math.PI, 0.95 * Math.PI); g.stroke();
+  } else {
+    g.strokeStyle = "#3c2329"; g.lineWidth = 3.5; g.lineCap = "round";
+    g.beginPath(); g.arc(64, 84, 8, 0.18 * Math.PI, 0.82 * Math.PI); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// ============================================================================
+//  THREE.JS — CONSTRUCAO DO MUNDO DE VERDELUZ
+// ============================================================================
+let scene, camera, renderer, dirLight, hemiLight, campfireLight, fogObj;
+const colliders = [], elevatedZones = [], districtLights = [[], [], [], []];
+const towerMeshes = [], constellationGroups = [];
+let starFieldMesh = null, twinStarsGroup = null, observatoryGate = null, obsStairLightsMat = null;
+let bridgeAMesh = null, plateA = null, syncPadsT2 = [], syncPadsObs = [];
+let mirrorMeshes = [], beamLines = [], crystalMeshes = [];
+let repeaterMeshes = [], hiddenRuneSprites = [], radarPulseRings = [], heartParticles = [];
+let fireflies = [], fireflyPoints = null, fireflyPositions = null;
+let sunflowerHeads = [], logOrbs = [], easterBeacons = [], campfireSparks = [];
+let payphoneBlinkMesh = null, interactables = [];
+const players = { carol: null, renato: null };
+let speedBuffUntil = 0;
+
+function initThree() {
+  buildTextures();
+  const canvas = document.getElementById("gameCanvas");
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1226);
+  fogObj = new THREE.FogExp2(0x0d162e, 0.021);
+  scene.fog = fogObj;
+
+  camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 280);
+
+  hemiLight = new THREE.HemisphereLight(0x6b92d6, 0x24382c, 0.74);
+  scene.add(hemiLight);
+
+  dirLight = new THREE.DirectionalLight(0xc8deff, 0.86);
+  dirLight.position.set(28, 48, 22);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024, 1024);
+  dirLight.shadow.camera.near = 5; dirLight.shadow.camera.far = 160;
+  const d = 62;
+  dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+  dirLight.shadow.bias = -0.001;
+  scene.add(dirLight);
+
+  buildSkyAndConstellations();
+  buildWorldDiorama();
+  buildFireflies();
+
+  players.carol = createCharacter("carol", -2.2, 3.2);
+  players.renato = createCharacter("renato", 2.2, 3.2);
+  scene.add(players.carol.group);
+  scene.add(players.renato.group);
+
+  window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+function buildSkyAndConstellations() {
+  const starGeo = new THREE.BufferGeometry();
+  const sPos = [];
+  for (let i = 0; i < 420; i++) {
+    const th = Math.random() * Math.PI * 2, ph = Math.acos(0.15 + Math.random() * 0.85), r = 135;
+    sPos.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
+  }
+  starGeo.setAttribute("position", new THREE.Float32BufferAttribute(sPos, 3));
+  starFieldMesh = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xeef5ff, size: 1.5, transparent: true, opacity: 0.78, fog: false }));
+  scene.add(starFieldMesh);
+
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(7.5, 20, 20), new THREE.MeshBasicMaterial({ color: 0xfff3cc, fog: false }));
+  moon.position.set(-55, 76, -85); scene.add(moon);
+  const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffe8a3, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, fog: false }));
+  moonHalo.scale.set(34, 34, 1); moonHalo.position.copy(moon.position); scene.add(moonHalo);
+
+  const constDefs = [
+    { pos: [-58, 52, -10], rotY: 1.4, col: 0x6ce5ff, pts: [[0,8],[6,0],[0,-8],[-6,0],[0,8],[0,-8],[-6,0],[6,0]] },
+    { pos: [0, 56, -72], rotY: 0, col: 0xffd97d, pts: [[-12,-2],[-6,5],[0,7],[6,5],[12,-2],[-12,-2]] },
+    { pos: [62, 52, 4], rotY: -1.4, col: 0xffe066, pts: [[0,0],[0,8],[6,5],[8,-1],[5,-7],[-2,-8],[-7,-3],[-6,5],[0,8]] },
+    { pos: [0, 52, 68], rotY: Math.PI, col: 0xff85c0, pts: [[-9,-6],[-3,0],[3,0],[9,6],[-9,4],[9,-4]] }
+  ];
+  constDefs.forEach(def => {
+    const grp = new THREE.Group(); grp.position.set(...def.pos); grp.rotation.y = def.rotY;
+    const lineMat = new THREE.LineBasicMaterial({ color: def.col, transparent: true, opacity: 0.0, fog: false });
+    grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(def.pts.map(p => new THREE.Vector3(p[0], p[1], 0))), lineMat));
+    const starSprites = def.pts.map(p => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: def.col, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, fog: false }));
+      sp.position.set(p[0], p[1], 0); sp.scale.set(4.5, 4.5, 1); grp.add(sp); return sp;
+    });
+    grp.userData = { lineMat, starSprites }; scene.add(grp); constellationGroups.push(grp);
+  });
+
+  twinStarsGroup = new THREE.Group(); twinStarsGroup.position.set(34, 62, -55);
+  [-3.2, 3.2].forEach((ox, i) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: i === 0 ? 0x7dd3fc : 0xff9ec7, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, fog: false }));
+    sp.position.set(ox, i === 0 ? 1 : -1, 0); sp.scale.set(6, 6, 1); twinStarsGroup.add(sp);
+  });
+  scene.add(twinStarsGroup);
+}
+
+function addCollider(x, z, r) { colliders.push({ x, z, r }); }
+
+function makeTree(x, z, scale = 1, y = 0) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.44 * scale, 1.8 * scale, 8), new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.9 }));
+  trunk.position.y = 0.9 * scale; trunk.castShadow = true; g.add(trunk);
+  const cols = [0x2f6e44, 0x3a824e, 0x255937];
+  [[0, 2.4, 0, 1.25], [-0.7, 1.9, 0.4, 0.85], [0.75, 2.0, -0.3, 0.9], [0, 3.1, -0.2, 0.75]].forEach((p, i) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(p[3] * scale, 10, 8), new THREE.MeshStandardMaterial({ color: cols[i % 3], roughness: 0.85 }));
+    m.position.set(p[0] * scale, p[1] * scale, p[2] * scale); m.castShadow = true; m.receiveShadow = true; g.add(m);
+  });
+  g.position.set(x, y, z); scene.add(g);
+  if (y === 0) addCollider(x, z, 0.65 * scale);
+}
+
+function makeBush(x, z, scale = 1, y = 0) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x306b42, roughness: 0.9 });
+  [[0, 0.4, 0, 0.65], [-0.45, 0.3, 0.2, 0.48], [0.45, 0.32, -0.15, 0.5]].forEach(p => {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(p[3] * scale, 8, 7), mat);
+    b.position.set(p[0] * scale, p[1] * scale, p[2] * scale); b.castShadow = true; g.add(b);
+  });
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.11 * scale, 6, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffe484 : 0xff9ec7 }));
+    f.position.set((Math.random() - 0.5) * 0.9 * scale, (0.55 + Math.random() * 0.3) * scale, (Math.random() - 0.5) * 0.8 * scale);
+    g.add(f);
+  }
+  g.position.set(x, y, z); scene.add(g);
+}
+
+function makeCottage(x, z, rotY = 0, districtIdx = -1, w = 4.6, h = 3.8, d = 4.2, roofCol = 0x9c4a38) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: TEX.stucco, color: 0xdccbb0, roughness: 0.88 }));
+  body.position.y = h / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.3, 4), new THREE.MeshStandardMaterial({ color: roofCol, roughness: 0.8 }));
+  roof.position.y = h + 1.1; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.7, 0.16), new THREE.MeshStandardMaterial({ color: 0x5c3924, roughness: 0.85 }));
+  door.position.set(0, 0.85, d / 2 + 0.02); g.add(door);
+
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x2a3245, emissive: 0xffb85c, emissiveIntensity: districtIdx === -1 ? 0.9 : 0.08 });
+  [[-1.3, 2.2, d / 2 + 0.03], [1.3, 2.2, d / 2 + 0.03], [w / 2 + 0.03, 2.1, 0]].forEach((wp, i) => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(i === 2 ? 0.12 : 0.9, 0.95, i === 2 ? 0.9 : 0.12), winMat);
+    win.position.set(...wp); g.add(win);
+  });
+  if (districtIdx >= 0) districtLights[districtIdx].push({ type: "mat", mat: winMat });
+
+  const vineMat = new THREE.MeshStandardMaterial({ color: 0x357a49, roughness: 0.9 });
+  for (let i = 0; i < 6; i++) {
+    const v = new THREE.Mesh(new THREE.SphereGeometry(0.38 + (i % 2) * 0.14, 7, 6), vineMat);
+    v.position.set(-w / 2 - 0.05 + i * 0.25, 0.7 + i * 0.55, d / 2 + 0.08); g.add(v);
+  }
+  g.position.set(x, 0, z); g.rotation.y = rotY; scene.add(g);
+  addCollider(x, z, Math.max(w, d) * 0.54);
+}
+
+function makeLampPost(x, z, districtIdx = -1, y = 0) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.6, 8), new THREE.MeshStandardMaterial({ color: 0x2a2f3d, metalness: 0.4, roughness: 0.6 }));
+  pole.position.y = 1.8; pole.castShadow = true; g.add(pole);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.09, 0.09), pole.material);
+  arm.position.set(0.32, 3.55, 0); g.add(arm);
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff2c2, emissive: 0xffc663, emissiveIntensity: districtIdx === -1 ? 1.4 : 0.05 });
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), bulbMat); bulb.position.set(0.62, 3.35, 0); g.add(bulb);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffcb6b, transparent: true, opacity: districtIdx === -1 ? 0.65 : 0.0, blending: THREE.AdditiveBlending }));
+  halo.scale.set(2.8, 2.8, 1); halo.position.copy(bulb.position); g.add(halo);
+  g.position.set(x, y, z); scene.add(g);
+  if (districtIdx >= 0) districtLights[districtIdx].push({ type: "lamp", mat: bulbMat, halo });
+}
+
+function makeStringLights(p1, p2, districtIdx = -1, bulbs = 7) {
+  const g = new THREE.Group(), pts = [];
+  const bMat = new THREE.MeshStandardMaterial({ color: 0xfff4c2, emissive: 0xffca66, emissiveIntensity: districtIdx === -1 ? 1.5 : 0.05 });
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16, sag = Math.sin(t * Math.PI) * 1.1;
+    pts.push(new THREE.Vector3(p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t - sag, p1[2] + (p2[2] - p1[2]) * t));
+  }
+  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x3b3f52 })));
+  for (let i = 1; i < bulbs; i++) {
+    const t = i / bulbs, sag = Math.sin(t * Math.PI) * 1.1;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 7), bMat);
+    m.position.set(p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t - sag - 0.12, p1[2] + (p2[2] - p1[2]) * t);
+    g.add(m);
+  }
+  scene.add(g);
+  if (districtIdx >= 0) districtLights[districtIdx].push({ type: "mat", mat: bMat });
+  return bMat;
+}
+
+function makeBench(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7c4e32, roughness: 0.85 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x282d3a, roughness: 0.6 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 0.72), wood); seat.position.y = 0.55; seat.castShadow = true; g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.12), wood); back.position.set(0, 0.95, -0.32); back.rotation.x = -0.15; g.add(back);
+  [-0.85, 0.85].forEach(lx => { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.65), iron); leg.position.set(lx, 0.27, 0); g.add(leg); });
+  g.position.set(x, 0, z); g.rotation.y = rotY; scene.add(g);
+}
+
+function makeRadioTower(x, z, idx, colHex, y = 0) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.7, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x4b5368, roughness: 0.7 }));
+  base.position.y = 0.6; base.castShadow = true; g.add(base);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.55, 7.2, 8), new THREE.MeshStandardMaterial({ color: 0x7b859e, metalness: 0.35, roughness: 0.5 }));
+  mast.position.y = 4.6; mast.castShadow = true; g.add(mast);
+  const dish = new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.65, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xd9e1f2, side: THREE.DoubleSide, roughness: 0.4 }));
+  dish.position.set(0, 7.2, 0.4); dish.rotation.x = Math.PI * 0.65; g.add(dish);
+  const beaconMat = new THREE.MeshStandardMaterial({ color: 0x333c52, emissive: colHex, emissiveIntensity: 0.15 });
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 14), beaconMat); beacon.position.y = 8.4; g.add(beacon);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: colHex, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending }));
+  halo.scale.set(6.5, 6.5, 1); halo.position.y = 8.4; g.add(halo);
+  const light = new THREE.PointLight(colHex, 0, 26); light.position.y = 8.4; g.add(light);
+  g.position.set(x, y, z); scene.add(g);
+  addCollider(x, z, 1.6);
+  towerMeshes[idx] = { g, dish, beaconMat, halo, light, colHex };
+}
+
+function buildWorldDiorama() {
+  const island = new THREE.Mesh(new THREE.CylinderGeometry(64, 58, 6, 36), new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 0.95 }));
+  island.position.y = -3; island.receiveShadow = true; scene.add(island);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(155, 40), new THREE.MeshStandardMaterial({ color: 0x0b1a33, roughness: 0.25, metalness: 0.35 }));
+  water.rotation.x = -Math.PI / 2; water.position.y = -2.2; scene.add(water);
+
+  // ===== PRACA CENTRAL =====
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(14.5, 15, 0.14, 28), new THREE.MeshStandardMaterial({ map: TEX.cobble, roughness: 0.9 }));
+  plaza.position.y = 0.02; plaza.receiveShadow = true; scene.add(plaza);
+  const roadMat = new THREE.MeshStandardMaterial({ map: TEX.cobble, roughness: 0.9 });
+  [[-28, 0, 32, 5.2], [28, 0, 32, 5.2], [0, -26, 5.2, 26], [0, 28, 5.2, 32]].forEach(r => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(r[2], 0.1, r[3]), roadMat);
+    m.position.set(r[0], 0.01, r[1]); m.receiveShadow = true; scene.add(m);
+  });
+
+  // Fogueira
+  const firePit = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: 0x626b7f, roughness: 0.9 }));
+    st.position.set(Math.cos(a) * 1.1, 0.22, Math.sin(a) * 1.1); firePit.add(st);
+  }
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.35, 7), new THREE.MeshBasicMaterial({ color: 0xffa63d }));
+  flame.position.y = 0.72; firePit.add(flame);
+  const flameIn = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.85, 7), new THREE.MeshBasicMaterial({ color: 0xfff2a6 }));
+  flameIn.position.y = 0.55; firePit.add(flameIn);
+  campfireLight = new THREE.PointLight(0xff9b42, 2.2, 22); campfireLight.position.y = 1.6; firePit.add(campfireLight);
+  scene.add(firePit); addCollider(0, 0, 1.3);
+  for (let i = 0; i < 14; i++) {
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 5, 5), new THREE.MeshBasicMaterial({ color: 0xffd275 }));
+    sp.position.set((Math.random() - 0.5) * 0.7, Math.random() * 2.5, (Math.random() - 0.5) * 0.7); scene.add(sp);
+    campfireSparks.push({ m: sp, sp: 0.018 + Math.random() * 0.02, ph: Math.random() * 6 });
+  }
+
+  makeBench(-4.2, 0, Math.PI / 2); makeBench(4.2, 0, -Math.PI / 2); makeBench(0, 4.8, Math.PI);
+
+  // Terminal de Radio
+  const term = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 1.1), new THREE.MeshStandardMaterial({ color: 0x38435c, roughness: 0.6 }));
+  term.position.set(0, 1.1, -9.2); term.castShadow = true; scene.add(term);
+  const termScr = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.1), new THREE.MeshBasicMaterial({ color: 0x6ce5ff }));
+  termScr.position.set(0, 1.5, -8.62); scene.add(termScr); addCollider(0, -9.2, 1.2);
+  interactables.push({ id: "terminal", x: 0, y: 0, z: -9.2, r: 2.8, label: "📻 Terminal de Rádio", onUse: () => { collectLog(0); openJournal("logs"); } });
+
+  // Pedestal Trocar Ferramenta
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 1.1, 10), new THREE.MeshStandardMaterial({ color: 0x62537a, roughness: 0.7 }));
+  ped.position.set(-7.5, 0.55, -6.5); ped.castShadow = true; scene.add(ped);
+  const pedOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshBasicMaterial({ color: 0x6ce5ff }));
+  pedOrb.position.set(-7.5, 1.65, -6.5); scene.add(pedOrb);
+  interactables.push({
+    id: "swap_tool", x: -7.5, y: 0, z: -6.5, r: 2.4, label: "🔄 Trocar Ferramenta",
+    onUse: () => {
+      const tmp = worldState.tools.carol; worldState.tools.carol = worldState.tools.renato; worldState.tools.renato = tmp;
+      updateToolVisuals(); broadcastWorldState(); sfxChime(false); showBanner("Ferramentas trocadas!");
+    }
+  });
+
+  makeCottage(-12, -11, 0.7, -1, 4.8, 3.8, 4.2, 0x9c4a38);
+  makeCottage(12, 11, -2.4, -1, 4.8, 3.8, 4.2, 0x7a4b6e);
+  makeCottage(-12, 11, 2.3, -1, 4.4, 3.4, 4.0, 0x486e68);
+  makeLampPost(-8, 7, -1); makeLampPost(8, -7, -1); makeLampPost(8, 7, -1);
+  makeStringLights([-10, 4.2, -9], [8, 3.8, -7], -1, 8);
+  makeStringLights([-8, 3.8, 7], [10, 4.2, 9], -1, 8);
+
+  // ===== CAPITULO 1: AS ESTUFAS (OESTE) =====
+  for (let i = -2; i <= 2; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 2.2), new THREE.MeshBasicMaterial({ color: 0xf4f4f0 }));
+    stripe.position.set(-18 + i * 0.9, 0.04, 0); scene.add(stripe);
+  }
+  makeLampPost(-18, 3.2, 0);
+  easterBeacons.push({ id: "faixa", x: -18, z: 3.2 });
+  interactables.push({ id: "ee_faixa", x: -18, y: 0, z: 3.2, r: 2.7, label: "🚸 Ler Placa da Faixa", onUse: () => discoverEasterEgg("faixa") });
+
+  [[-33, -8], [-33, 8]].forEach(([gx, gz]) => {
+    const gh = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(8, 1.1, 5.4), new THREE.MeshStandardMaterial({ map: TEX.brick, roughness: 0.9 })); base.position.y = 0.55; gh.add(base);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.8, 5.0), new THREE.MeshPhysicalMaterial({ color: 0x9cf0d8, transparent: true, opacity: 0.36, roughness: 0.15 })); glass.position.y = 2.4; gh.add(glass);
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 7.6, 12, 1, false, 0, Math.PI), new THREE.MeshPhysicalMaterial({ color: 0xbefae8, transparent: true, opacity: 0.4, roughness: 0.15 })); roof.rotation.z = Math.PI / 2; roof.position.y = 3.8; gh.add(roof);
+    gh.position.set(gx, 0, gz); scene.add(gh); addCollider(gx, gz, 3.6);
+    makeBush(gx - 3.6, gz + 2.8, 1.1); makeBush(gx + 3.5, gz - 2.6, 1.0);
+  });
+  makeLampPost(-28, -3.5, 0); makeLampPost(-40, 3.5, 0);
+  makeStringLights([-28, 3.7, -3.5], [-40, 3.7, 3.5], 0, 7);
+  makeRadioTower(-46, -2, 0, 0x6ce5ff);
+  interactables.push({
+    id: "tower_0", x: -46, y: 0, z: -2, r: 3.4, label: "📡 Sintonizar Torre 1 (Estufas)",
+    onUse: () => {
+      if (worldState.towers[0]) showDialog("Torre das Estufas", "Sinal 100% restaurado! A Constelação da Bússola já brilha no céu oeste.");
+      else openTuneModal();
+    }
+  });
+
+  // ===== CAPITULO 2: PASSARELAS DOS TELHADOS (NORTE) =====
+  const roofMat = new THREE.MeshStandardMaterial({ map: TEX.stucco, color: 0x8a7d96, roughness: 0.82 });
+  const plat1 = new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 8), roofMat); plat1.position.set(0, 1.6, -26); plat1.castShadow = true; plat1.receiveShadow = true; scene.add(plat1);
+  const plat2 = new THREE.Mesh(new THREE.BoxGeometry(12, 3.2, 10), roofMat); plat2.position.set(0, 1.6, -44); plat2.castShadow = true; plat2.receiveShadow = true; scene.add(plat2);
+  const ramp1 = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.35, 3.6), new THREE.MeshStandardMaterial({ color: 0x7c5539 })); ramp1.position.set(-7.2, 1.6, -26); ramp1.rotation.z = 0.52; scene.add(ramp1);
+  elevatedZones.push({ x1: -10, z1: -28.2, x2: -4.8, z2: -23.8, y: "rampW", xStart: -9.8, xEnd: -5, yEnd: 3.25 });
+  elevatedZones.push({ x1: -5.2, z1: -30.2, x2: 5.2, z2: -21.8, y: 3.25 });
+  elevatedZones.push({ x1: -6.2, z1: -49.2, x2: 6.2, z2: -38.8, y: 3.25 });
+
+  bridgeAMesh = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 9.4), new THREE.MeshStandardMaterial({ color: 0x6ce5ff, emissive: 0x38bdf8, emissiveIntensity: 0.9, transparent: true, opacity: 0.15 }));
+  bridgeAMesh.position.set(0, 3.18, -34.5); scene.add(bridgeAMesh);
+  elevatedZones.push({ x1: -2.4, z1: -39.2, x2: 2.4, z2: -29.8, y: 3.25, activeFn: () => isBridgeAActive() });
+
+  plateA = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.65, 0.22, 14), new THREE.MeshStandardMaterial({ color: 0x475569, emissive: 0x38bdf8, emissiveIntensity: 0.3 }));
+  plateA.position.set(-8.5, 0.11, -34.5); scene.add(plateA);
+
+  const leverBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.9), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+  leverBox.position.set(-4.6, 3.85, -40.5); scene.add(leverBox);
+  interactables.push({
+    id: "bridge_perm", x: -4.6, y: 3.25, z: -40.5, r: 2.6, label: "⚡ Travar Ponte de Luz",
+    onUse: () => {
+      if (worldState.bridgePerm) { showBanner("Ponte já está travada!"); return; }
+      worldState.bridgePerm = true; broadcastWorldState(); applyWorldVisuals(); sfxChime(true);
+      showBanner("Ponte de Luz permanente ativada!");
+    }
+  });
+
+  syncPadsT2 = [-2.6, 2.6].map(ox => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.18, 14), new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xffd97d, emissiveIntensity: 0.25 }));
+    m.position.set(ox, 3.3, -45.5); scene.add(m); return { m, x: ox, y: 3.25, z: -45.5 };
+  });
+  makeRadioTower(0, -48.5, 1, 0xffd97d, 3.2);
+  makeLampPost(-4.5, -23, 1, 3.2); makeLampPost(4.5, -42, 1, 3.2);
+  makeStringLights([-4.5, 6.7, -23], [4.5, 6.7, -42], 1, 9);
+
+  // EASTER EGG 4: Carrinho da Madrugada
+  const carG = new THREE.Group();
+  const carBody = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xb8c2d1, metalness: 0.4, roughness: 0.4 })); carBody.position.y = 0.7; carBody.castShadow = true; carG.add(carBody);
+  const carCab = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.75, 2.1), new THREE.MeshStandardMaterial({ color: 0xd0d9e6, metalness: 0.3, roughness: 0.4 })); carCab.position.set(0, 1.45, -0.2); carG.add(carCab);
+  [[-1.1,-1.3],[1.1,-1.3],[-1.1,1.3],[1.1,1.3]].forEach(w => { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0x1e222b })); wh.rotation.z = Math.PI / 2; wh.position.set(w[0], 0.4, w[1]); carG.add(wh); });
+  const boxSnack = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.32, 0.55), new THREE.MeshStandardMaterial({ color: 0xfff5e4, emissive: 0xffb347, emissiveIntensity: 0.45 })); boxSnack.position.set(0, 1.32, 1.45); carG.add(boxSnack);
+  carG.position.set(15, 0, -22); carG.rotation.y = -0.35; scene.add(carG); addCollider(15, -22, 2.2);
+  makeLampPost(17.5, -20.5, -1);
+  easterBeacons.push({ id: "carro", x: 15, z: -22 });
+  interactables.push({ id: "ee_carro", x: 15, y: 0, z: -22, r: 3.3, label: "🍣 Lanche da Madrugada", onUse: () => { speedBuffUntil = performance.now() + 60000; discoverEasterEgg("carro"); } });
+
+  // ===== CAPITULO 3: O JARDIM DOURADO (LESTE) =====
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x2f7038 });
+  const petalMat = new THREE.MeshStandardMaterial({ color: 0xffcf33, emissive: 0x5c3d00, emissiveIntensity: 0.25 });
+  const centerMat = new THREE.MeshStandardMaterial({ color: 0x4f2d18 });
+  for (let i = 0; i < 34; i++) {
+    const sx = 22 + (i % 7) * 4.5 + (Math.random() - 0.5) * 2;
+    const sz = -13 + Math.floor(i / 7) * 5.6 + (Math.random() - 0.5) * 2;
+    if (Math.hypot(sx - 46, sz) < 5 || Math.hypot(sx - 32, sz) < 3.5 || Math.hypot(sx - 39, sz - 5.5) < 3 || Math.hypot(sx - 39, sz + 5.5) < 3) continue;
+    const sf = new THREE.Group();
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.7, 6), stemMat); st.position.y = 0.85; sf.add(st);
+    const head = new THREE.Group(); head.position.y = 1.75;
+    const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.12, 10), petalMat); disk.rotation.x = Math.PI / 2; head.add(disk);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 8), centerMat); core.rotation.x = Math.PI / 2; head.add(core);
+    sf.add(head); sf.position.set(sx, 0, sz); sf.rotation.y = Math.random() * 6; scene.add(sf);
+    sunflowerHeads.push({ head, ph: Math.random() * 6 });
+  }
+
+  [[28, -12], [44, 10], [33, 13]].forEach((cc, idx) => {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffae00, emissiveIntensity: 0.9 }));
+    m.position.set(cc[0], 1.1, cc[1]); scene.add(m); crystalMeshes.push(m);
+    interactables.push({
+      id: "crystal_" + idx, x: cc[0], y: 0, z: cc[1], r: 2.5, label: "💎 Coletar Cristal Solar",
+      visibleFn: () => !worldState.crystalsFound[idx],
+      onUse: () => {
+        worldState.crystalsFound[idx] = true; broadcastWorldState(); applyWorldVisuals(); sfxChime(true);
+        showBanner(`Cristal Solar coletado (${worldState.crystalsFound.filter(Boolean).length}/3)!`);
+      }
+    });
+  });
+
+  const mirrorCoords = [[32, 0], [39, -5.5], [39, 5.5]];
+  mirrorCoords.forEach((mc, idx) => {
+    const g = new THREE.Group();
+    const pedM = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x4b5563 })); pedM.position.y = 0.6; g.add(pedM);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 0.22), new THREE.MeshStandardMaterial({ color: 0xd4a34a })); frame.position.y = 1.9; g.add(frame);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.26), new THREE.MeshStandardMaterial({ color: 0x99f6ff, emissive: 0xffe066, emissiveIntensity: 0.5 })); glass.position.y = 1.9; g.add(glass);
+    g.position.set(mc[0], 0, mc[1]); scene.add(g); mirrorMeshes.push({ g, glass }); addCollider(mc[0], mc[1], 0.9);
+    interactables.push({
+      id: "mirror_" + idx, x: mc[0], y: 0, z: mc[1], r: 2.6, label: "🪞 Girar Espelho Solar",
+      onUse: () => {
+        if (worldState.towers[2]) { showBanner("Torre do Jardim já está acesa!"); return; }
+        if (!worldState.crystalsFound.every(Boolean)) {
+          showDialog("Espelho Sem Carga", "O espelho precisa da energia dos 3 Cristais Solares escondidos nos girassóis! (Faltam " + (3 - worldState.crystalsFound.filter(Boolean).length) + ")");
+          return;
+        }
+        worldState.mirrorAngles[idx] = (worldState.mirrorAngles[idx] + 1) % 3;
+        sfxRadar(worldState.mirrorAngles[idx] === 2);
+        if (worldState.mirrorAngles.every(a => a === 2)) activateTower(2);
+        else { broadcastWorldState(); applyWorldVisuals(); showBanner(worldState.mirrorAngles[idx] === 2 ? "✦ Espelho alinhado com a Torre!" : "Girando espelho..."); }
+      }
+    });
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mc[0], 1.9, mc[1]), new THREE.Vector3(46, 3.0, 0)]), new THREE.LineBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0 }));
+    scene.add(ln); beamLines.push(ln);
+  });
+
+  makeRadioTower(46, 0, 2, 0xffe066);
+  makeLampPost(26, -3.5, 2); makeLampPost(38, 3.5, 2);
+
+  // EASTER EGG 3: Mirante dos Girassois
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.35, 3.6), new THREE.MeshStandardMaterial({ color: 0x7c4e32, roughness: 0.9 }));
+  deck.position.set(47, 0.18, -11); scene.add(deck);
+  easterBeacons.push({ id: "girassol", x: 47, z: -11 });
+  interactables.push({ id: "ee_girassol", x: 47, y: 0, z: -11, r: 3.0, label: "😜 Mirante dos Girassóis", onUse: () => { doEmote("silly"); discoverEasterEgg("girassol"); } });
+
+  // ===== CAPITULO 4: A ESTACAO COBERTA DE HERA (SUL) =====
+  const stGroup = new THREE.Group();
+  const stBody = new THREE.Mesh(new THREE.BoxGeometry(16, 4.8, 4.4), new THREE.MeshStandardMaterial({ map: TEX.brick, roughness: 0.9 })); stBody.position.y = 2.4; stBody.castShadow = true; stBody.receiveShadow = true; stGroup.add(stBody);
+  const stRoof = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.65, 5.6), new THREE.MeshStandardMaterial({ color: 0x5c2e26, roughness: 0.85 })); stRoof.position.y = 5.0; stRoof.castShadow = true; stGroup.add(stRoof);
+  [-4.6, 0, 4.6].forEach(ax => { const arch = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.1, 0.4), new THREE.MeshStandardMaterial({ color: 0x181320 })); arch.position.set(ax, 1.55, -2.1); stGroup.add(arch); });
+  stGroup.position.set(0, 0, 39); scene.add(stGroup);
+  addCollider(0, 39, 3.2); addCollider(-5.5, 39, 2.8); addCollider(5.5, 39, 2.8);
+
+  for (let x = -22; x <= 22; x += 2.2) { const tie = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 2.6), new THREE.MeshStandardMaterial({ color: 0x4f3524 })); tie.position.set(x, 0.04, 44.5); scene.add(tie); }
+  [43.6, 45.4].forEach(rz => { const rail = new THREE.Mesh(new THREE.BoxGeometry(46, 0.1, 0.14), new THREE.MeshStandardMaterial({ color: 0x8b95a8, metalness: 0.6 })); rail.position.set(0, 0.11, rz); scene.add(rail); });
+
+  const seqCols = [0x38bdf8, 0xffd97d, 0xff7eb6, 0x4ade80];
+  const seqNames = ["Ciano", "Dourado", "Rosa", "Verde"];
+  seqCols.forEach((col, i) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: col, transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending }));
+    sp.position.set(-4.5 + i * 3.0, 3.8, 36.4); sp.scale.set(2.2, 2.2, 1); scene.add(sp); hiddenRuneSprites.push(sp);
+  });
+
+  const repPositions = [[-7.5, 31], [7.5, 31], [-4.5, 34.5], [4.5, 34.5]];
+  const repVisualOrder = [2, 0, 3, 1];
+  for (let repId = 0; repId < 4; repId++) {
+    const rp = repPositions[repVisualOrder[repId]];
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 1.8, 10), new THREE.MeshStandardMaterial({ color: 0x2c3447, emissive: seqCols[repId], emissiveIntensity: 0.35 }));
+    m.position.set(rp[0], 0.9, rp[1]); m.castShadow = true; scene.add(m);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 10), new THREE.MeshBasicMaterial({ color: seqCols[repId] }));
+    orb.position.set(rp[0], 2.05, rp[1]); scene.add(orb);
+    repeaterMeshes[repId] = { m, orb, col: seqCols[repId] }; addCollider(rp[0], rp[1], 0.85);
+    interactables.push({
+      id: "rep_" + repId, x: rp[0], y: 0, z: rp[1], r: 2.5, label: `⚡ Repetidor ${seqNames[repId]}`,
+      onUse: () => {
+        if (worldState.towers[3]) { showBanner("Estação já está energizada!"); return; }
+        if (repId === worldState.stationSeq.length) {
+          worldState.stationSeq.push(repId); sfxChime(false);
+          if (worldState.stationSeq.length >= 4) activateTower(3);
+          else { broadcastWorldState(); applyWorldVisuals(); showBanner(`Sequência correta! (${worldState.stationSeq.length}/4)`); }
+        } else {
+          worldState.stationSeq = []; sfxError(); broadcastWorldState(); applyWorldVisuals();
+          showBanner("Ordem errada! Use o Radar na parede da estação.");
+        }
+      }
+    });
+  }
+
+  makeRadioTower(0, 49.5, 3, 0xff7eb6);
+  makeLampPost(-9, 28, 3); makeLampPost(9, 28, 3);
+  makeStringLights([-9, 3.6, 28], [9, 3.6, 28], 3, 9);
+
+  // EASTER EGG 2: Orelhao + Banco com 2 Sorvetes
+  makeBench(-13, 30, 0.4);
+  [-13.4, -12.6].forEach(ix => {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 7), new THREE.MeshStandardMaterial({ color: 0xe6ad63 })); cone.rotation.x = Math.PI; cone.position.set(ix, 0.72, 30); scene.add(cone);
+    const scoop = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshStandardMaterial({ color: ix < -13 ? 0xff9ec7 : 0xfff0c2 })); scoop.position.set(ix, 0.94, 30); scene.add(scoop);
+  });
+  const phonePole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 8), new THREE.MeshStandardMaterial({ color: 0x3b4459 })); phonePole.position.set(-15, 1.2, 29.5); scene.add(phonePole);
+  const phoneShell = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0x2a66c9 })); phoneShell.position.set(-15, 2.2, 29.5); scene.add(phoneShell);
+  payphoneBlinkMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0x4ade80 })); payphoneBlinkMesh.position.set(-15, 2.1, 30.0); scene.add(payphoneBlinkMesh);
+  easterBeacons.push({ id: "orelhao", x: -13.5, z: 30 });
+  interactables.push({ id: "ee_orelhao", x: -13.5, y: 0, z: 30, r: 3.0, label: "📞 Orelhão Tocando", onUse: () => discoverEasterEgg("orelhao") });
+
+  // ===== COLINA DO OBSERVATORIO (NORDESTE) =====
+  const hill = new THREE.Mesh(new THREE.CylinderGeometry(13.5, 18.5, 7.5, 24), new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 0.92 }));
+  hill.position.set(34, 3.75, -38); hill.receiveShadow = true; scene.add(hill);
+  const hillFloor = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 12.6, 0.2, 24), new THREE.MeshStandardMaterial({ map: TEX.cobble, roughness: 0.88 }));
+  hillFloor.position.set(34, 7.52, -38); hillFloor.receiveShadow = true; scene.add(hillFloor);
+
+  for (let i = 0; i < 14; i++) {
+    const t = i / 13;
+    const stepM = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.55, 1.3), new THREE.MeshStandardMaterial({ color: 0x7c8396, roughness: 0.9 }));
+    stepM.position.set(20.5 + t * 9.5, 0.25 + t * 7.2, -22.5 - t * 9.5); stepM.rotation.y = Math.PI / 4; stepM.receiveShadow = true; scene.add(stepM);
+  }
+  obsStairLightsMat = makeStringLights([20, 3.8, -22], [30, 10.6, -32], -1, 9);
+  obsStairLightsMat.emissiveIntensity = 0.05;
+
+  elevatedZones.push({ x1: 19.5, z1: -33.5, x2: 31.5, z2: -21.5, y: "hillStairs", activeFn: () => allTowersLit() });
+  elevatedZones.push({ x1: 21, z1: -50, x2: 47, z2: -26, y: 7.62, circle: { cx: 34, cz: -38, r: 13.2 } });
+
+  observatoryGate = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 0.35), new THREE.MeshStandardMaterial({ color: 0x6ce5ff, emissive: 0x38bdf8, emissiveIntensity: 0.8, transparent: true, opacity: 0.55 }));
+  observatoryGate.position.set(22.2, 2.2, -24.2); observatoryGate.rotation.y = Math.PI / 4; scene.add(observatoryGate);
+
+  const obsG = new THREE.Group();
+  const obsBase = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.8, 4.4, 18), new THREE.MeshStandardMaterial({ map: TEX.stucco, color: 0xded4c3, roughness: 0.85 })); obsBase.position.y = 2.2; obsBase.castShadow = true; obsG.add(obsBase);
+  const obsDome = new THREE.Mesh(new THREE.SphereGeometry(5.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), new THREE.MeshStandardMaterial({ color: 0x486485, roughness: 0.45, metalness: 0.35 })); obsDome.position.y = 4.3; obsDome.castShadow = true; obsG.add(obsDome);
+  const teleTube = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.9, 5.2, 12), new THREE.MeshStandardMaterial({ color: 0xd4a34a, metalness: 0.55, roughness: 0.35 })); teleTube.position.set(2.2, 7.2, -2.2); teleTube.rotation.z = -0.65; teleTube.rotation.y = Math.PI / 4; obsG.add(teleTube);
+  obsG.position.set(36, 7.5, -40); scene.add(obsG);
+
+  syncPadsObs = [[29.5, -34.5], [32.0, -32.0]].map(([px, pz]) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.18, 14), new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0xffd97d, emissiveIntensity: 0.45 }));
+    m.position.set(px, 7.66, pz); scene.add(m); return { m, x: px, y: 7.62, z: pz };
+  });
+  interactables.push({ id: "telescope", x: 30.8, y: 7.62, z: -33.2, r: 3.8, label: "🔭 Olhar pelo Telescópio", visibleFn: () => allTowersLit(), onUse: () => openTelescopeClimax() });
+
+  // EASTER EGG 5: Moto Vermelha
+  const motoG = new THREE.Group();
+  const mFrame = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 1.9), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.3 })); mFrame.position.y = 0.65; mFrame.castShadow = true; motoG.add(mFrame);
+  [-0.75, 0.75].forEach(wz => { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 10), new THREE.MeshStandardMaterial({ color: 0x1a1e26 })); w.rotation.z = Math.PI / 2; w.position.set(0, 0.38, wz); motoG.add(w); });
+  const mHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe484 })); mHead.position.set(0, 0.95, 0.95); motoG.add(mHead);
+  motoG.position.set(19, 0, -18.5); motoG.rotation.y = -0.8; scene.add(motoG);
+  makeBench(17.2, -16.8, -0.7);
+  easterBeacons.push({ id: "moto", x: 19, z: -18.5 });
+  interactables.push({ id: "ee_moto", x: 19, y: 0, z: -18.5, r: 2.9, label: "🏍️ Moto da Colina", onUse: () => discoverEasterEgg("moto") });
+
+  // Orbes dos Registros de Radio
+  RADIO_LOGS.forEach(log => {
+    if (log.id === 0) return;
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: 0x6ce5ff, emissive: 0x38bdf8, emissiveIntensity: 0.9 }));
+    orb.position.set(log.pos[0], log.pos[1] + 1.0, log.pos[2]); scene.add(orb);
+    logOrbs.push({ id: log.id, m: orb });
+    interactables.push({ id: "log_" + log.id, x: log.pos[0], y: log.pos[1], z: log.pos[2], r: 2.6, label: "📻 Ler " + log.title.split("—")[0].trim(), onUse: () => collectLog(log.id) });
+  });
+
+  // Vegetacao e arvores Ghibli
+  [[-22,-15],[-24,14],[-44,-14],[-48,10],[-18,-32],[16,-36],[-16,-44],[22,18],[44,18],[50,-4],[-22,26],[18,26],[24,38],[-22,42],[14,46],[-40,-24],[-30,-28],[46,-26],[46,-48],[22,-48]]
+    .forEach(([tx, tz], i) => makeTree(tx, tz, 0.9 + (i % 3) * 0.25));
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2, r = 17 + (i % 4) * 11, bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+    if (Math.hypot(bx - 34, bz + 38) < 15) continue;
+    makeBush(bx, bz, 0.8 + (i % 3) * 0.25);
+  }
+}
+
+// ----- VAGALUMES VIVOS (INCLUINDO TRILHAS SUTIS PARA OS EASTER EGGS!) -----
+function buildFireflies() {
+  const COUNT = 185;
+  fireflyPositions = new Float32Array(COUNT * 3);
+  for (let i = 0; i < COUNT; i++) {
+    let hx, hz;
+    if (i < 25) {
+      // Trilhas de vagalumes chamando curiosidade perto dos 5 Easter Eggs!
+      const ee = EASTER_EGGS[i % EASTER_EGGS.length];
+      hx = ee.pos[0] + (Math.random() - 0.5) * 4.5;
+      hz = ee.pos[2] + (Math.random() - 0.5) * 4.5;
+    } else if (i < 75) {
+      hx = 24 + Math.random() * 26; hz = -15 + Math.random() * 30;
+    } else if (i < 115) {
+      hx = (Math.random() - 0.5) * 32; hz = (Math.random() - 0.5) * 32;
+    } else {
+      const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 44;
+      hx = Math.cos(a) * r; hz = Math.sin(a) * r;
+    }
+    const hy = 0.7 + Math.random() * 2.9;
+    fireflies.push({ x: hx, y: hy, z: hz, homeX: hx, homeY: hy, homeZ: hz, phase: Math.random() * Math.PI * 2, speed: 0.6 + Math.random() * 1.1, following: null, spiralOffset: (i / COUNT) * Math.PI * 2 });
+    fireflyPositions[i * 3] = hx; fireflyPositions[i * 3 + 1] = hy; fireflyPositions[i * 3 + 2] = hz;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(fireflyPositions, 3));
+  fireflyPoints = new THREE.Points(geo, new THREE.PointsMaterial({ map: TEX.glow, color: 0xe2ff82, size: 1.48, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(fireflyPoints);
+}
+
+function createCharacter(role, x, z) {
+  const isCarol = (role === "carol");
+  const g = new THREE.Group(), bodyGrp = new THREE.Group(); g.add(bodyGrp);
+  const skinCol = isCarol ? 0xf9dcc8 : 0xe2ae88;
+  const shirtCol = isCarol ? 0x7c5442 : 0x222632;
+  const pantCol = isCarol ? 0x3b5c94 : 0x2a344a;
+
+  const legGeo = new THREE.CylinderGeometry(0.16, 0.14, 0.55, 8);
+  const legMat = new THREE.MeshStandardMaterial({ color: pantCol, roughness: 0.85 });
+  const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.2, 0.32, 0); legL.castShadow = true; bodyGrp.add(legL);
+  const legR = new THREE.Mesh(legGeo, legMat); legR.position.set(0.2, 0.32, 0); legR.castShadow = true; bodyGrp.add(legR);
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 });
+  const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.36), shoeMat); shoeL.position.set(0, -0.25, 0.06); legL.add(shoeL);
+  const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.36), shoeMat); shoeR.position.set(0, -0.25, 0.06); legR.add(shoeR);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.78, 12), new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.85 }));
+  torso.position.y = 0.92; torso.castShadow = true; bodyGrp.add(torso);
+  const armGeo = new THREE.CylinderGeometry(0.12, 0.11, 0.56, 8);
+  const armMat = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.85 });
+  const armL = new THREE.Mesh(armGeo, armMat); armL.position.set(-0.48, 0.96, 0); armL.rotation.z = 0.25; bodyGrp.add(armL);
+  const armR = new THREE.Mesh(armGeo, armMat); armR.position.set(0.48, 0.96, 0); armR.rotation.z = -0.25; bodyGrp.add(armR);
+  const handMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.8 });
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), handMat); handL.position.y = -0.28; armL.add(handL);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), handMat); handR.position.y = -0.28; armR.add(handR);
+
+  const headGrp = new THREE.Group(); headGrp.position.y = 1.72;
+  const faces = { normal: makeFaceTex(isCarol, "normal"), happy: makeFaceTex(isCarol, "happy"), blink: makeFaceTex(isCarol, "blink"), silly: makeFaceTex(isCarol, "silly") };
+  const faceMat = new THREE.MeshStandardMaterial({ map: faces.normal, roughness: 0.78 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.8 });
+  const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.86, 0.84), [skinMat, skinMat, skinMat, skinMat, faceMat, skinMat]);
+  headMesh.castShadow = true; headGrp.add(headMesh);
+
+  if (isCarol) {
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x7a5436, roughness: 0.82 });
+    const blondeMat = new THREE.MeshStandardMaterial({ color: 0xf7df86, roughness: 0.78 });
+    const hTop = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.34, 0.94), hairMat); hTop.position.y = 0.36; headGrp.add(hTop);
+    const hBack = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.35, 0.38), hairMat); hBack.position.set(0, -0.22, -0.34); headGrp.add(hBack);
+    [-0.48, 0.48].forEach(sx => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.05, 0.45), hairMat); side.position.set(sx, -0.1, -0.02); headGrp.add(side);
+      const strand = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.92, 0.16), blondeMat); strand.position.set(sx * 0.96, -0.06, 0.34); headGrp.add(strand);
+    });
+  } else {
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x2c231f, roughness: 0.88 });
+    const hTop = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.30, 0.92), hairMat); hTop.position.set(0, 0.36, -0.02); headGrp.add(hTop);
+    const hBack = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.56, 0.24), hairMat); hBack.position.set(0, 0.12, -0.38); headGrp.add(hBack);
+  }
+  bodyGrp.add(headGrp);
+
+  const lanternGrp = new THREE.Group();
+  lanternGrp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.32, 8), new THREE.MeshStandardMaterial({ color: 0xffe082, emissive: 0xffb338, emissiveIntensity: 1.5 })));
+  const lLight = new THREE.PointLight(0xffcb6b, 1.8, 14); lanternGrp.add(lLight);
+  lanternGrp.position.set(0, -0.42, 0.14); armR.add(lanternGrp);
+
+  const radarGrp = new THREE.Group();
+  radarGrp.add(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.12), new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0x38bdf8, emissiveIntensity: 0.8 })));
+  const rAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.36), new THREE.MeshStandardMaterial({ color: 0x6ce5ff }));
+  rAnt.position.set(0.06, 0.25, 0); radarGrp.add(rAnt);
+  const rLight = new THREE.PointLight(0x6ce5ff, 0.9, 9); radarGrp.add(rLight);
+  radarGrp.position.set(0, -0.34, 0.18); armR.add(radarGrp);
+
+  g.position.set(x, 0, z);
+  const overlays = document.getElementById("worldOverlays");
+  const nameEl = document.createElement("div"); nameEl.className = "name-tag"; nameEl.textContent = isCarol ? "Carol" : "Renato"; overlays.appendChild(nameEl);
+  const bubbleEl = document.createElement("div"); bubbleEl.className = "speech-bubble"; bubbleEl.style.display = "none"; overlays.appendChild(bubbleEl);
+
+  return {
+    role, group: g, bodyGrp, headGrp, legL, legR, armL, armR, faces, faceMat,
+    lanternGrp, lLight, radarGrp, rLight, nameEl, bubbleEl, bubbleUntil: 0,
+    vy: 0, onGround: true, moving: false, sitting: false, holdingHands: false,
+    netTarget: new THREE.Vector3(x, 0, z), netRot: 0, exprUntil: 0, emoteType: null, emoteUntil: 0
+  };
+}
+
+// ============================================================================
+//  LOGICA DE JOGO, FERRAMENTAS, POLAROID & CONTROLES
+// ============================================================================
+let camYaw = 0, camPitch = 0.58, camDist = 14.5;
+const keys = {}; let joyVec = { x: 0, y: 0 };
+
+function allTowersLit() { return worldState.towers.every(Boolean); }
+function isBridgeAActive() {
+  if (worldState.bridgePerm || worldState.towers[1]) return true;
+  return ["carol", "renato"].some(r => {
+    const p = players[r]; return p && Math.hypot(p.group.position.x + 8.5, p.group.position.z + 34.5) < 2.2 && p.group.position.y < 1.2;
+  });
+}
+function getGroundHeight(x, z, curY) {
+  let h = 0;
+  for (const ez of elevatedZones) {
+    if (ez.activeFn && !ez.activeFn()) continue;
+    if (ez.circle) { if (Math.hypot(x - ez.circle.cx, z - ez.circle.cz) <= ez.circle.r && curY >= ez.y - 2.4) h = Math.max(h, ez.y); continue; }
+    if (x >= ez.x1 && x <= ez.x2 && z >= ez.z1 && z <= ez.z2) {
+      if (ez.y === "rampW") h = Math.max(h, Math.max(0, Math.min(1, (x - ez.xStart) / (ez.xEnd - ez.xStart))) * ez.yEnd);
+      else if (ez.y === "hillStairs") h = Math.max(h, Math.max(0, Math.min(1, ((x - 20) + (-22 - z)) / 20)) * 7.62);
+      else if (curY >= ez.y - 1.8) h = Math.max(h, ez.y);
+    }
+  }
+  return h;
+}
+
+function updateToolVisuals() {
+  ["carol", "renato"].forEach(r => {
+    const p = players[r]; if (!p) return;
+    const isAlign = worldState.tools[r] === "aligner";
+    p.lanternGrp.visible = isAlign; p.radarGrp.visible = !isAlign;
+  });
+  const myTool = worldState.tools[localRole];
+  const btn = document.getElementById("btnTool"), lbl = document.getElementById("toolLbl");
+  if (btn && lbl) {
+    btn.classList.toggle("aligner", myTool === "aligner");
+    btn.firstChild.textContent = myTool === "aligner" ? "🏮" : "📡";
+    lbl.textContent = myTool === "aligner" ? "Luz" : "Radar";
+  }
+}
+
+function applyWorldVisuals() {
+  let litCount = 0;
+  for (let i = 0; i < 4; i++) {
+    const lit = !!worldState.towers[i]; if (lit) litCount++;
+    const tm = towerMeshes[i];
+    if (tm) { tm.beaconMat.emissiveIntensity = lit ? 2.0 : 0.15; tm.halo.material.opacity = lit ? 0.9 : 0.12; tm.light.intensity = lit ? 2.4 : 0; }
+    districtLights[i].forEach(dl => {
+      if (dl.type === "mat") dl.mat.emissiveIntensity = lit ? 1.35 : 0.06;
+      if (dl.type === "lamp") { dl.mat.emissiveIntensity = lit ? 1.5 : 0.05; dl.halo.material.opacity = lit ? 0.72 : 0.0; }
+    });
+    const cg = constellationGroups[i];
+    if (cg) { cg.userData.lineMat.opacity = lit ? 0.78 : 0.0; cg.userData.starSprites.forEach(s => s.material.opacity = lit ? 0.95 : 0.0); }
+    const dot = document.getElementById("td" + i); if (dot) dot.classList.toggle("lit", lit);
+  }
+  if (fogObj) fogObj.density = Math.max(0.0065, 0.021 - litCount * 0.0036);
+  if (observatoryGate) observatoryGate.visible = !allTowersLit();
+  if (obsStairLightsMat) obsStairLightsMat.emissiveIntensity = allTowersLit() ? 1.6 : 0.05;
+  if (twinStarsGroup) twinStarsGroup.children.forEach(sp => sp.material.opacity = worldState.observatoryDone ? 0.95 : 0.0);
+  crystalMeshes.forEach((m, i) => m.visible = !worldState.crystalsFound[i]);
+  mirrorMeshes.forEach((mm, i) => {
+    const a = worldState.mirrorAngles[i] || 0;
+    mm.g.rotation.y = (a === 2) ? (i === 0 ? Math.PI / 2 : (i === 1 ? 0.8 : 2.3)) : a * 1.1;
+    beamLines[i].material.opacity = ((worldState.crystalsFound.every(Boolean) && a === 2) || worldState.towers[2]) ? 0.9 : 0.0;
+  });
+  repeaterMeshes.forEach((rm, i) => { rm.m.material.emissiveIntensity = (worldState.towers[3] || worldState.stationSeq.includes(i)) ? 1.8 : 0.25; });
+  logOrbs.forEach(lo => { lo.m.material.emissiveIntensity = worldState.logsFound.includes(lo.id) ? 0.2 : 1.0; });
+  updateToolVisuals();
+  updateMissionHUD(litCount);
+}
+
+function updateMissionHUD(litCount) {
+  document.getElementById("towerCountLbl").textContent = `${litCount}/4 Torres`;
+  const mt = document.getElementById("missionText");
+  if (worldState.observatoryDone) mt.textContent = "Verdeluz brilha inteira! Explorem o céu e os segredos juntos ♥";
+  else if (litCount === 4) mt.textContent = "Portão da Colina aberto! Subam juntos até o Telescópio do Observatório!";
+  else if (!worldState.towers[0]) mt.textContent = "Cap 1 (Oeste): Sigam pelas Estufas e sintonizem a 1ª Torre.";
+  else if (!worldState.towers[1]) mt.textContent = "Cap 2 (Norte): Ativem a Ponte de Luz nas Passarelas dos Telhados.";
+  else if (!worldState.towers[2]) mt.textContent = "Cap 3 (Leste): Reúnam os 3 cristais nos Girassóis e alinhem os espelhos.";
+  else mt.textContent = "Cap 4 (Sul): Revelem as runas na Estação e liguem os 4 repetidores.";
+  const badge = document.getElementById("journalBadge");
+  const total = worldState.logsFound.length + worldState.secretsFound.length;
+  badge.textContent = total; badge.classList.toggle("show", total > 0);
+}
+
+function activateTower(idx) {
+  if (worldState.towers[idx]) return;
+  worldState.towers[idx] = true; broadcastWorldState(); applyWorldVisuals(); sfxChime(true);
+  const names = ["Constelação da Bússola (Estufas)", "Constelação da Ponte (Telhados)", "Constelação do Girassol (Jardim)", "Constelação do Trilho (Estação)"];
+  showDialog("✦ Torre Religada!", `A luz voltou ao bairro e a ${names[idx]} acendeu no céu noturno!`);
+  if (allTowersLit()) setTimeout(() => showBanner("✦ Portão do Observatório Aberto! ✦"), 2600);
+}
+function collectLog(id) {
+  const log = RADIO_LOGS.find(l => l.id === id); if (!log) return;
+  if (!worldState.logsFound.includes(id)) { worldState.logsFound.push(id); broadcastWorldState(); applyWorldVisuals(); sfxChime(false); }
+  showDialog(log.title, log.text);
+}
+function discoverEasterEgg(id) {
+  const ee = EASTER_EGGS.find(e => e.id === id); if (!ee) return;
+  if (!worldState.secretsFound.includes(id)) { worldState.secretsFound.push(id); broadcastWorldState(); applyWorldVisuals(); sfxChime(true); }
+  showDialog("✦ Memória Secreta: " + ee.title, ee.text);
+}
+
+function useTool() {
+  initAudio();
+  const me = players[localRole], myTool = worldState.tools[localRole];
+  if (myTool === "radar") {
+    let nearSecret = easterBeacons.some(eb => Math.hypot(me.group.position.x - eb.x, me.group.position.z - eb.z) < 16);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.72, 28), new THREE.MeshBasicMaterial({ color: nearSecret ? 0xffd97d : 0x6ce5ff, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(me.group.position.x, me.group.position.y + 0.25, me.group.position.z);
+    scene.add(ring); radarPulseRings.push({ m: ring, r: 1, maxR: 16 }); sfxRadar(nearSecret);
+
+    if (Math.hypot(me.group.position.x, me.group.position.z - 36) < 20) {
+      hiddenRuneSprites.forEach(sp => sp.userData.revealUntil = performance.now() + 9000);
+      showBanner("✦ Runas reveladas: Ciano → Dourado → Rosa → Verde!");
+    } else if (nearSecret) showBanner("✦ Sinal dourado! Há uma memória secreta por perto...");
+    else showBanner("📡 Pulso de Frequência enviado!");
+  } else {
+    me.lLight.intensity = 4.2; setTimeout(() => { me.lLight.intensity = 1.8; }, 750); sfxChime(false);
+    fireflies.forEach(f => { if (Math.hypot(f.x - me.group.position.x, f.z - me.group.position.z) < 14) f.following = localRole; });
+    showBanner("🏮 Luz ampliada! Os vagalumes estão seguindo você.");
+  }
+}
+
+function showSpeechBubble(role, text) {
+  const p = players[role]; if (!p) return;
+  p.bubbleEl.textContent = text; p.bubbleEl.style.display = "block"; p.bubbleUntil = performance.now() + 4500;
+}
+function sendQuickChat(txt) {
+  initAudio(); showSpeechBubble(localRole, txt); publishNet("chat", { role: localRole, text: txt }); sfxChime(false);
+}
+function sendChatBubble() {
+  const inp = document.getElementById("chatInput"), txt = inp.value.trim(); if (!txt) return;
+  inp.value = ""; sendQuickChat(txt);
+}
+document.getElementById("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendChatBubble(); });
+
+function doEmote(em) { initAudio(); triggerVisualEmote(localRole, em); publishNet("emote", { role: localRole, em }); }
+function triggerVisualEmote(role, em) {
+  const p = players[role]; if (!p) return;
+  const now = performance.now(); p.emoteType = em; p.emoteUntil = now + 2600;
+  if (em === "sit") { p.sitting = !p.sitting; showSpeechBubble(role, p.sitting ? "Descansando..." : "Vamos!"); }
+  else if (em === "heart") { p.faceMat.map = p.faces.happy; p.exprUntil = now + 2600; spawnHeartBurst3D(p.group.position.x, p.group.position.y + 2.3, p.group.position.z, 7); sfxChime(true); }
+  else if (em === "hug") {
+    p.faceMat.map = p.faces.happy; p.exprUntil = now + 3000;
+    const other = players[role === "carol" ? "renato" : "carol"];
+    if (other) { other.faceMat.map = other.faces.happy; other.exprUntil = now + 3000; }
+    spawnHeartBurst3D(p.group.position.x, p.group.position.y + 2.4, p.group.position.z, 12);
+    showSpeechBubble(role, "Abraço apertado ♥"); sfxChime(true);
+  } else if (em === "wave") { p.faceMat.map = p.faces.happy; p.exprUntil = now + 2000; showSpeechBubble(role, "Oi! Vem cá 👋"); }
+  else if (em === "silly") { p.faceMat.map = p.faces.silly; p.exprUntil = now + 3500; showSpeechBubble(role, "😜 Careta oficial!"); }
+}
+function toggleHoldHands() {
+  const me = players[localRole]; me.holdingHands = !me.holdingHands;
+  document.getElementById("btnHands").classList.toggle("active", me.holdingHands);
+  showBanner(me.holdingHands ? "🤝 Caminhando de mãos dadas!" : "Mãos soltas");
+}
+function spawnHeartBurst3D(x, y, z, n = 6) {
+  for (let i = 0; i < n; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.heart, transparent: true, opacity: 1 }));
+    sp.scale.set(0.65, 0.65, 1);
+    sp.position.set(x + (Math.random() - 0.5) * 1.4, y + Math.random() * 0.5, z + (Math.random() - 0.5) * 1.4);
+    scene.add(sp); heartParticles.push({ sp, vy: 0.025 + Math.random() * 0.02, life: 1.0 });
+  }
+}
+
+function findNearestInteractable() {
+  const me = players[localRole]; if (!me) return null;
+  let best = null, bestD = 999;
+  for (const it of interactables) {
+    if (it.visibleFn && !it.visibleFn()) continue;
+    const d = Math.hypot(me.group.position.x - it.x, me.group.position.z - it.z);
+    if (d <= it.r && Math.abs(me.group.position.y - (it.y || 0)) < 2.2 && d < bestD) { best = it; bestD = d; }
+  }
+  return best;
+}
+function triggerInteract() { initAudio(); const it = findNearestInteractable(); if (it) it.onUse(); else useTool(); }
+
+function openTuneModal() {
+  const isRadar = worldState.tools[localRole] === "radar";
+  document.getElementById("tuneRadarHint").textContent = isRadar
+    ? "📡 Seu Receptor detecta a frequência exata em: 72°!"
+    : "🏮 Peça para quem está com o Receptor ler o ângulo exato (ou procure o sinal verde)!";
+  document.getElementById("tuneModal").classList.add("show");
+  onTuneSlide(document.getElementById("tuneSlider").value);
+}
+function closeTuneModal() { document.getElementById("tuneModal").classList.remove("show"); }
+function onTuneSlide(val) {
+  const v = Number(val); document.getElementById("tuneAngleLbl").textContent = `Ângulo: ${v}°`;
+  const dist = Math.abs(v - 72);
+  document.getElementById("tuneFill").style.width = Math.max(5, 100 - dist * 3.2) + "%";
+  const ok = dist <= 3, btn = document.getElementById("btnTuneConfirm");
+  btn.disabled = !ok; btn.style.opacity = ok ? "1" : "0.45";
+}
+function confirmTuneTower() { closeTuneModal(); activateTower(0); }
+
+function takePolaroid(customCaption = null) {
+  initAudio(); sfxShutter();
+  const fl = document.getElementById("polaroidFlash"); fl.classList.add("flash"); setTimeout(() => fl.classList.remove("flash"), 90);
+  renderer.render(scene, camera);
+  const src = renderer.domElement, tmp = document.createElement("canvas"); tmp.width = 400; tmp.height = 300;
+  const g = tmp.getContext("2d"), ar = src.width / src.height;
+  let sx = 0, sy = 0, sw = src.width, sh = src.height;
+  if (ar > 4 / 3) { sw = sh * 4 / 3; sx = (src.width - sw) / 2; } else { sh = sw * 3 / 4; sy = (src.height - sh) / 2; }
+  g.drawImage(src, sx, sy, sw, sh, 0, 0, 400, 300);
+
+  let cap = customCaption || getCurrentZoneName();
+  const me = players[localRole];
+  if (!customCaption && me) {
+    for (const ee of EASTER_EGGS) if (Math.hypot(me.group.position.x - ee.pos[0], me.group.position.z - ee.pos[2]) < 7) { cap = ee.caption; break; }
+  }
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("pt-BR") + " • " + now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  worldState.polaroids.unshift({ img: tmp.toDataURL("image/jpeg", 0.8), caption: cap, date: dateStr });
+  if (worldState.polaroids.length > 10) worldState.polaroids.pop();
+  saveLocal(); showBanner("📷 Polaroid salva no Caderno!");
+}
+
+function downloadPolaroidCard(idx) {
+  const p = worldState.polaroids[idx]; if (!p) return;
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement("canvas"); c.width = 440; c.height = 420;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fdfaf2"; g.fillRect(0, 0, 440, 420);
+    g.drawImage(im, 20, 20, 400, 300);
+    g.fillStyle = "#221c2c"; g.font = "700 28px Caveat, cursive"; g.textAlign = "center";
+    g.fillText(p.caption, 220, 366);
+    g.fillStyle = "#64748b"; g.font = "600 13px Quicksand, sans-serif";
+    g.fillText("Verdeluz • " + p.date, 220, 396);
+    const a = document.createElement("a"); a.download = "verdeluz_polaroid_" + (idx + 1) + ".jpg";
+    a.href = c.toDataURL("image/jpeg", 0.92); a.click();
+  };
+  im.src = p.img;
+}
+
+function openJournal(tab = "missions") { document.getElementById("journalModal").classList.add("show"); switchJournalTab(tab); }
+function closeJournal() { document.getElementById("journalModal").classList.remove("show"); }
+function switchJournalTab(tab) {
+  document.querySelectorAll(".j-tab").forEach(b => b.classList.toggle("on", b.dataset.jt === tab));
+  const box = document.getElementById("journalContent"); box.innerHTML = "";
+  if (tab === "missions") {
+    [
+      { done: worldState.towers[0], t: "1. Torre das Estufas (Oeste)", d: "Sintonize a antena de rádio no ângulo exato lido pelo Receptor." },
+      { done: worldState.towers[1], t: "2. Passarelas dos Telhados (Norte)", d: "Um pisa na Placa de Luz no chão enquanto o outro cruza e trava a ponte; depois pisem juntos nas placas da torre." },
+      { done: worldState.towers[2], t: "3. Jardim Dourado (Leste)", d: "Coletem os 3 Cristais Solares entre os girassóis e girem os 3 espelhos até os feixes atingirem a torre." },
+      { done: worldState.towers[3], t: "4. Estação de Hera (Sul)", d: "Usem o Radar perto da parede para revelar a ordem das cores e ativem os 4 repetidores na sequência." },
+      { done: worldState.observatoryDone, t: "Final: O Grande Observatório", d: "Com as 4 torres acesas, subam a colina nordeste e olhem juntos pelo Telescópio." }
+    ].forEach(it => { box.innerHTML += `<div class="j-item ${it.done ? "done" : ""}"><h4>${it.done ? "✔ " : "○ "}${it.t}</h4><p>${it.d}</p></div>`; });
+  } else if (tab === "logs") {
+    RADIO_LOGS.forEach(log => {
+      const f = worldState.logsFound.includes(log.id);
+      box.innerHTML += `<div class="j-item ${f ? "done" : ""}"><h4>${f ? log.title : "??? (" + log.zone + ")"}</h4><p>${f ? log.text : "Sinal ainda não captado. Explorem essa região usando o Receptor!"}</p></div>`;
+    });
+  } else if (tab === "secrets") {
+    EASTER_EGGS.forEach(ee => {
+      const f = worldState.secretsFound.includes(ee.id);
+      box.innerHTML += `<div class="j-item ${f ? "done" : ""}"><h4>${f ? "✦ " + ee.title : "✦ Segredo em " + ee.zone}</h4><p>${f ? ee.text : "Siga os vagalumes ou procure o pulso dourado do Receptor nessa área."}</p></div>`;
+    });
+  } else if (tab === "photos") {
+    if (worldState.polaroids.length === 0) {
+      box.innerHTML = `<div class="j-item"><p>Nenhuma foto ainda! Toque no botão 📷 no topo da tela para guardar lembranças da aventura.</p></div>`;
+    } else {
+      const grid = document.createElement("div"); grid.className = "polaroid-grid";
+      worldState.polaroids.forEach((p, i) => {
+        grid.innerHTML += `<div class="polaroid-frame"><img src="${p.img}"><div class="polaroid-cap">${p.caption}</div><div class="polaroid-foot"><span>${p.date}</span><button class="polaroid-dl" onclick="downloadPolaroidCard(${i})">⬇ Salvar</button></div></div>`;
+      });
+      box.appendChild(grid);
+    }
+  }
+}
+
+let skyAnimId = null;
+function openTelescopeClimax() {
+  worldState.observatoryDone = true; broadcastWorldState(); applyWorldVisuals(); sfxChime(true);
+  document.getElementById("telescopeModal").classList.add("show");
+  const cv = document.getElementById("skyCanvas"), g = cv.getContext("2d");
+  const stars = Array.from({ length: 140 }, () => ({ x: Math.random() * 720, y: Math.random() * 720, r: 1 + Math.random() * 2.2, ph: Math.random() * 6 }));
+  const risingFlies = Array.from({ length: 42 }, () => ({ x: 80 + Math.random() * 560, y: 460 + Math.random() * 320, vy: 0.6 + Math.random() * 1.1, ph: Math.random() * 6 }));
+
+  function drawSky() {
+    skyAnimId = requestAnimationFrame(drawSky);
+    const t = performance.now() / 1000;
+    const gr = g.createRadialGradient(360, 360, 30, 360, 360, 360);
+    gr.addColorStop(0, "#152957"); gr.addColorStop(0.65, "#0a132e"); gr.addColorStop(1, "#03060f");
+    g.fillStyle = gr; g.fillRect(0, 0, 720, 720);
+    stars.forEach(s => {
+      g.fillStyle = `rgba(240,248,255,${0.4 + 0.6 * Math.abs(Math.sin(t * 1.8 + s.ph))})`;
+      g.beginPath(); g.arc(s.x, s.y, s.r, 0, Math.PI * 2); g.fill();
+    });
+    const drawC = (pts, col, name) => {
+      g.strokeStyle = col; g.lineWidth = 2.5; g.globalAlpha = 0.72;
+      g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke();
+      g.globalAlpha = 1;
+      pts.forEach(p => { g.fillStyle = "#fff"; g.beginPath(); g.arc(p[0], p[1], 4.5, 0, Math.PI * 2); g.fill(); });
+      g.fillStyle = col; g.font = "700 18px Quicksand, sans-serif"; g.textAlign = "center"; g.fillText(name, pts[0][0], pts[0][1] - 18);
+    };
+    drawC([[190,200],[230,245],[190,290],[150,245],[190,200]], "#6ce5ff", "Bússola");
+    drawC([[470,185],[515,160],[560,185],[515,215]], "#ffd97d", "Ponte");
+    drawC([[200,470],[235,440],[275,470],[255,515],[215,515],[200,470]], "#ffe066", "Girassol");
+    drawC([[480,470],[535,470],[510,520],[565,520]], "#ff85c0", "Trilho");
+
+    const pulse = 1 + 0.2 * Math.sin(t * 3);
+    [[332, 345, "#7dd3fc", "T."], [388, 365, "#ff9ec7", "A."]].forEach(([sx, sy, col, lbl]) => {
+      const hg = g.createRadialGradient(sx, sy, 2, sx, sy, 28 * pulse);
+      hg.addColorStop(0, "#ffffff"); hg.addColorStop(0.35, col); hg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = hg; g.beginPath(); g.arc(sx, sy, 28 * pulse, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#fff8dc"; g.font = "800 20px Quicksand, sans-serif"; g.textAlign = "center"; g.fillText(lbl, sx, sy + 36);
+    });
+    g.strokeStyle = "rgba(255,217,125,0.45)"; g.setLineDash([4, 6]);
+    g.beginPath(); g.moveTo(332, 345); g.lineTo(388, 365); g.stroke(); g.setLineDash([]);
+
+    risingFlies.forEach(f => {
+      f.y -= f.vy; f.x += Math.sin(t * 2 + f.ph) * 0.8;
+      if (f.y < 30) { f.y = 700; f.x = 120 + Math.random() * 480; }
+      const fg = g.createRadialGradient(f.x, f.y, 1, f.x, f.y, 12);
+      fg.addColorStop(0, "#ffffd4"); fg.addColorStop(0.4, "rgba(216,255,117,0.75)"); fg.addColorStop(1, "rgba(216,255,117,0)");
+      g.fillStyle = fg; g.beginPath(); g.arc(f.x, f.y, 12, 0, Math.PI * 2); g.fill();
+    });
+  }
+  drawSky();
+}
+function closeTelescope() { document.getElementById("telescopeModal").classList.remove("show"); if (skyAnimId) { cancelAnimationFrame(skyAnimId); skyAnimId = null; } }
+function saveTelescopePolaroid() {
+  const cv = document.getElementById("skyCanvas"), tmp = document.createElement("canvas"); tmp.width = 400; tmp.height = 300;
+  const g = tmp.getContext("2d"); g.fillStyle = "#060b1c"; g.fillRect(0, 0, 400, 300); g.drawImage(cv, 50, 0, 300, 300);
+  worldState.polaroids.unshift({ img: tmp.toDataURL("image/jpeg", 0.85), caption: "Nosso céu em Verdeluz (T. & A.)", date: new Date().toLocaleDateString("pt-BR") });
+  saveLocal(); sfxShutter(); showBanner("📷 Foto do Céu salva no Caderno!");
+}
+
+function showDialog(speaker, text) { document.getElementById("dlgSpeaker").textContent = speaker; document.getElementById("dlgBody").textContent = text; document.getElementById("dialogBox").classList.add("show"); }
+function closeDialog() { document.getElementById("dialogBox").classList.remove("show"); }
+let bannerTimer = null;
+function showBanner(text) {
+  const b = document.getElementById("zoneBanner"); b.textContent = text; b.classList.add("show");
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove("show"), 2600);
+}
+let lastZone = "";
+function getCurrentZoneName() {
+  const p = players[localRole]; if (!p) return "Verdeluz";
+  const { x, z, y } = p.group.position;
+  if (y > 5 && Math.hypot(x - 34, z + 38) < 16) return "O Grande Observatório";
+  if (x < -16) return "As Estufas (Oeste)";
+  if (z < -16 && x < 18) return "Passarelas dos Telhados (Norte)";
+  if (x > 16 && z > -16) return "O Jardim Dourado (Leste)";
+  if (z > 16) return "A Estação Coberta de Hera (Sul)";
+  return "Praça Central de Verdeluz";
+}
+
+// ----- MODO SOLO ESCONDIDO (5 TOQUES NO TITULO) -----
+document.getElementById("titleTapTarget").addEventListener("click", () => {
+  const now = performance.now(); if (now - lastTitleTap > 2000) titleTaps = 0; lastTitleTap = now; titleTaps++;
+  if (titleTaps >= 5) {
+    soloMode = !soloMode; titleTaps = 0;
+    document.getElementById("titleTapTarget").style.filter = soloMode ? "drop-shadow(0 0 12px #d8b4fe)" : "none";
+    showBanner(soloMode ? "★ Modo Teste Solo Ativado!" : "Modo Solo Desativado");
+  }
+});
+function soloSwapChar() { localRole = (localRole === "carol") ? "renato" : "carol"; updateToolVisuals(); showBanner("Controlando: " + (localRole === "carol" ? "Carol" : "Renato")); }
+function soloBringPartner() {
+  const me = players[localRole], other = players[localRole === "carol" ? "renato" : "carol"];
+  other.group.position.set(me.group.position.x + 1.6, me.group.position.y, me.group.position.z + 0.6);
+  other.netTarget.copy(other.group.position); showBanner("Parceiro trazido até você!");
+}
+function soloTogglePin() { soloPinned = !soloPinned; document.getElementById("btnSoloPin").textContent = soloPinned ? "Fixar: ON" : "Fixar: OFF"; }
+function soloNextTower() {
+  const spots = [[-41, 0, -2], [-9, 0, -32], [30, 0, 0], [0, 0, 30], [20, 0, -21]];
+  let idx = worldState.towers.findIndex(t => !t); if (idx === -1) idx = 4;
+  players[localRole].group.position.set(...spots[idx]); showBanner("Teleporte de teste concluído!");
+}
+function soloUnlockAll() {
+  worldState.towers = [true, true, true, true]; worldState.bridgePerm = true; broadcastWorldState(); applyWorldVisuals();
+  players[localRole].group.position.set(29.5, 7.7, -34.5); soloBringPartner(); showBanner("4 Torres acesas • Topo do Observatório!");
+}
+function soloResetSave() {
+  resetWorldStateData(); applyWorldVisuals(); publishNet("reset", {});
+  players.carol.group.position.set(-2.2, 0, 3.2); players.renato.group.position.set(2.2, 0, 3.2); showBanner("Save zerado!");
+}
+
+function selectChar(c) {
+  localRole = c;
+  document.getElementById("pickCarol").classList.toggle("selected", c === "carol");
+  document.getElementById("pickRenato").classList.toggle("selected", c === "renato");
+}
+function startGame() {
+  initAudio();
+  roomCode = document.getElementById("roomCode").value.trim() || "verdeluz_rc_9482";
+  loadLocal(); gameStarted = true;
+  document.getElementById("startScreen").classList.add("hidden");
+  document.getElementById("hud").classList.add("active");
+  if (soloMode) document.getElementById("soloBar").classList.add("show");
+  applyWorldVisuals(); connectMqtt(); sfxChime(true); setTimeout(playLofiBar, 450);
+  setTimeout(() => showDialog("Bem-vindos a Verdeluz",
+    "A cidade está quieta sob a neblina e as 4 torres apagaram. Sigam os vagalumes, usem o Radar e a Luz juntos, e descubram os registros espalhados até o Observatório!"), 550);
+}
+
+function setupControls() {
+  const jz = document.getElementById("joystickZone"), jk = document.getElementById("joystickKnob");
+  let jId = null, jcx = 0, jcy = 0;
+  jz.addEventListener("pointerdown", e => {
+    e.stopPropagation(); const r = jz.getBoundingClientRect();
+    jId = e.pointerId; jcx = r.left + r.width / 2; jcy = r.top + r.height / 2;
+    jz.setPointerCapture(jId); updateJoy(e.clientX, e.clientY);
+  });
+  jz.addEventListener("pointermove", e => { if (e.pointerId === jId) updateJoy(e.clientX, e.clientY); });
+  const endJoy = e => { if (e.pointerId !== jId) return; jId = null; joyVec.x = 0; joyVec.y = 0; jk.style.transform = "translate(0px,0px)"; };
+  jz.addEventListener("pointerup", endJoy); jz.addEventListener("pointercancel", endJoy);
+  function updateJoy(cx, cy) {
+    const dx = cx - jcx, dy = cy - jcy, maxR = 40, d = Math.hypot(dx, dy), cl = Math.min(d, maxR), a = Math.atan2(dy, dx);
+    jk.style.transform = `translate(${Math.cos(a) * cl}px,${Math.sin(a) * cl}px)`;
+    joyVec.x = cl > 6 ? Math.cos(a) * (cl / maxR) : 0; joyVec.y = cl > 6 ? Math.sin(a) * (cl / maxR) : 0;
+  }
+
+  // Bloqueia zoom nativo da pagina no Safari (iPadOS / iOS) para nunca travar com zoom!
+  ["gesturestart", "gesturechange", "gestureend"].forEach(ev => {
+    document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  });
+  let lastTapTime = 0;
+  document.addEventListener("touchend", e => {
+    if (["INPUT", "TEXTAREA"].includes(e.target.tagName)) return;
+    const now = performance.now();
+    if (now - lastTapTime < 280 && e.touches.length === 0) e.preventDefault();
+    lastTapTime = now;
+  }, { passive: false });
+
+  // Camera 3D: 1 dedo gira, 2 dedos dao zoom IN e OUT suave sem travar a pagina!
+  const cv = document.getElementById("gameCanvas");
+  const activePtrs = new Map();
+  let lastPinchDist = null;
+
+  cv.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 2) {
+      const pts = Array.from(activePtrs.values());
+      lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+  }, { passive: false });
+
+  window.addEventListener("pointermove", e => {
+    if (!activePtrs.has(e.pointerId)) return;
+    const prev = activePtrs.get(e.pointerId);
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePtrs.size === 1) {
+      camYaw -= dx * 0.0065;
+      camPitch = Math.max(0.32, Math.min(1.08, camPitch + dy * 0.0045));
+    } else if (activePtrs.size === 2) {
+      const pts = Array.from(activePtrs.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist !== null) {
+        const diff = lastPinchDist - dist;
+        camDist = Math.max(8.5, Math.min(26, camDist + diff * 0.055));
+      }
+      lastPinchDist = dist;
+    }
+  });
+
+  const endPtr = e => {
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size < 2) lastPinchDist = null;
+  };
+  window.addEventListener("pointerup", endPtr);
+  window.addEventListener("pointercancel", endPtr);
+
+  // Zoom tambem com scroll do mouse / trackpad
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    camDist = Math.max(8.5, Math.min(26, camDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  window.addEventListener("keydown", e => {
+    if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+    keys[e.code] = true;
+    if (e.code === "Space") { e.preventDefault(); doJump(); }
+    if (e.code === "KeyE") triggerInteract();
+    if (e.code === "KeyF") useTool();
+  });
+  window.addEventListener("keyup", e => { keys[e.code] = false; });
+}
+
+function adjustZoom(delta) {
+  camDist = Math.max(8.5, Math.min(26, camDist + delta));
+}
+function centerCamera() { camYaw = 0; camPitch = 0.58; camDist = 14.5; }
+function doJump() {
+  const me = players[localRole]; if (!me || !me.onGround) return;
+  me.sitting = false; me.vy = 0.24; me.onGround = false; me.bodyGrp.scale.set(0.84, 1.22, 0.84); sfxJump();
+}
+
+function drawCompass() {
+  const cv = document.getElementById("compassCanvas"), g = cv.getContext("2d");
+  const me = players[localRole], other = players[localRole === "carol" ? "renato" : "carol"]; if (!me) return;
+  g.clearRect(0, 0, 152, 152);
+  g.strokeStyle = "rgba(255,217,125,0.22)"; g.lineWidth = 2; g.beginPath(); g.arc(76, 76, 44, 0, Math.PI * 2); g.stroke();
+  const project = (wx, wz) => {
+    const dx = wx - me.group.position.x, dz = wz - me.group.position.z, c = Math.cos(-camYaw), s = Math.sin(-camYaw);
+    let rx = (dx * c - dz * s) * 1.15, rz = (dx * s + dz * c) * 1.15, d = Math.hypot(rx, rz);
+    if (d > 62) { rx = rx / d * 62; rz = rz / d * 62; } return [76 + rx, 76 + rz];
+  };
+  [[-46, -2], [0, -48.5], [46, 0], [0, 49.5]].forEach((tp, i) => {
+    const [px, py] = project(tp[0], tp[1]);
+    g.fillStyle = worldState.towers[i] ? "#4ade80" : "#ffd97d"; g.beginPath(); g.arc(px, py, worldState.towers[i] ? 4 : 5.5, 0, Math.PI * 2); g.fill();
+  });
+  if (allTowersLit()) { const [ox, oy] = project(34, -38); g.fillStyle = "#6ce5ff"; g.beginPath(); g.arc(ox, oy, 6, 0, Math.PI * 2); g.fill(); }
+  if (other) {
+    const [px, py] = project(other.group.position.x, other.group.position.z);
+    g.fillStyle = localRole === "carol" ? "#6ce5ff" : "#ff7eb6"; g.beginPath(); g.arc(px, py, 6.5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#fff"; g.lineWidth = 2; g.stroke();
+  }
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(76, 76, 5, 0, Math.PI * 2); g.fill();
+}
+
+// ============================================================================
+//  LOOP PRINCIPAL (60 FPS)
+// ============================================================================
+let prevTime = performance.now(), syncChargeT2 = 0, togetherTimer = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now(), dt = Math.min(0.05, (now - prevTime) / 1000); prevTime = now;
+  const t = now / 1000;
+  const me = players[localRole], other = players[localRole === "carol" ? "renato" : "carol"];
+
+  if (gameStarted && me) {
+    let mx = joyVec.x, mz = joyVec.y;
+    if (keys["KeyW"] || keys["ArrowUp"]) mz -= 1;
+    if (keys["KeyS"] || keys["ArrowDown"]) mz += 1;
+    if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+    if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+    const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
+
+    const buffed = now < speedBuffUntil, buffEl = document.getElementById("buffBadge");
+    if (buffed) { buffEl.classList.add("show"); buffEl.textContent = `⚡ Lanche da Madrugada: ${Math.ceil((speedBuffUntil - now) / 1000)}s`; }
+    else buffEl.classList.remove("show");
+
+    const moveSpd = (buffed ? 12.2 : 8.4) * dt;
+    if (len > 0.08) {
+      me.sitting = false; me.moving = true;
+      const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
+      const wx = (mx * cosY + mz * sinY) * moveSpd, wz = (-mx * sinY + mz * cosY) * moveSpd;
+      let nx = me.group.position.x + wx, nz = me.group.position.z + wz;
+      const distC = Math.hypot(nx, nz); if (distC > 57) { nx = nx / distC * 57; nz = nz / distC * 57; }
+      if (!allTowersLit() && nx > 20 && nz < -22 && Math.hypot(nx - 22.2, nz + 24.2) < 3.6) { nx = me.group.position.x; nz = me.group.position.z; }
+      if (me.group.position.y < 2.2) {
+        for (const c of colliders) {
+          const d = Math.hypot(nx - c.x, nz - c.z);
+          if (d < c.r + 0.52) { const ang = Math.atan2(nz - c.z, nx - c.x); nx = c.x + Math.cos(ang) * (c.r + 0.52); nz = c.z + Math.sin(ang) * (c.r + 0.52); }
+        }
+      }
+      me.group.position.x = nx; me.group.position.z = nz;
+      let dr = Math.atan2(wx, wz) - me.group.rotation.y;
+      while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
+      me.group.rotation.y += dr * 0.22;
+    } else me.moving = false;
+
+    const gH = getGroundHeight(me.group.position.x, me.group.position.z, me.group.position.y);
+    me.vy -= 0.015; me.group.position.y += me.vy;
+    if (me.group.position.y <= gH) {
+      if (!me.onGround && me.vy < -0.1) me.bodyGrp.scale.set(1.18, 0.84, 1.18);
+      me.group.position.y = gH; me.vy = 0; me.onGround = true;
+    }
+
+    const distPartner = Math.hypot(me.group.position.x - other.group.position.x, me.group.position.z - other.group.position.z);
+    if (partnerOnline && (now - lastPartnerSeen < 8000)) {
+      other.group.position.lerp(other.netTarget, 0.2);
+      let dr = other.netRot - other.group.rotation.y;
+      while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
+      other.group.rotation.y += dr * 0.2;
+    } else if (!soloPinned) {
+      if (me.holdingHands || distPartner > 3.6) {
+        const fd = me.holdingHands ? 1.35 : 2.6;
+        const ang = Math.atan2(other.group.position.z - me.group.position.z, other.group.position.x - me.group.position.x);
+        other.group.position.x += (me.group.position.x + Math.cos(ang) * fd - other.group.position.x) * 0.07;
+        other.group.position.z += (me.group.position.z + Math.sin(ang) * fd - other.group.position.z) * 0.07;
+        other.group.position.y = getGroundHeight(other.group.position.x, other.group.position.z, Math.max(other.group.position.y, me.group.position.y));
+        other.group.rotation.y = Math.atan2(me.group.position.x - other.group.position.x, me.group.position.z - other.group.position.z);
+        other.moving = distPartner > fd + 0.35;
+      } else other.moving = false;
+    }
+
+    const nearP = distPartner < 3.6;
+    document.getElementById("btnHands").style.display = nearP || me.holdingHands ? "inline-block" : "none";
+    document.getElementById("btnHug").style.display = nearP ? "inline-block" : "none";
+    if (nearP && !me.moving) togetherTimer += dt; else togetherTimer = Math.max(0, togetherTimer - dt * 2);
+
+    if (now - lastNetSend > 75) {
+      lastNetSend = now;
+      publishNet("pos", { role: localRole, x: +me.group.position.x.toFixed(2), y: +me.group.position.y.toFixed(2), z: +me.group.position.z.toFixed(2), r: +me.group.rotation.y.toFixed(2), m: me.moving ? 1 : 0, sit: me.sitting ? 1 : 0, hh: me.holdingHands ? 1 : 0 });
+    }
+
+    const brOn = isBridgeAActive();
+    if (bridgeAMesh) { bridgeAMesh.material.opacity = brOn ? 0.85 : 0.14; plateA.material.emissiveIntensity = brOn ? 1.8 : 0.25; }
+
+    if (!worldState.towers[1]) {
+      const bothClose = ["carol", "renato"].every(r => players[r].group.position.y > 2.5 && Math.hypot(players[r].group.position.x, players[r].group.position.z + 45.5) < 4.5);
+      syncPadsT2.forEach(sp => sp.m.material.emissiveIntensity = bothClose ? 1.8 : 0.25);
+      if (bothClose) { syncChargeT2 += dt; if (syncChargeT2 > 1.3) activateTower(1); } else syncChargeT2 = 0;
+    }
+
+    const nearIt = findNearestInteractable(), ap = document.getElementById("actionPrompt");
+    if (nearIt && !document.getElementById("dialogBox").classList.contains("show")) { ap.textContent = nearIt.label; ap.classList.add("show"); }
+    else ap.classList.remove("show");
+
+    const zName = getCurrentZoneName(); if (zName !== lastZone) { lastZone = zName; showBanner(zName); }
+
+    camera.position.lerp(new THREE.Vector3(
+      me.group.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+      me.group.position.y + 1.6 + Math.sin(camPitch) * camDist,
+      me.group.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+    ), 0.12);
+    camera.lookAt(me.group.position.x, me.group.position.y + 1.5, me.group.position.z);
+    drawCompass();
+  } else {
+    camera.position.set(Math.sin(t * 0.16) * 24, 15, Math.cos(t * 0.16) * 24);
+    camera.lookAt(0, 2.5, -4);
+  }
+
+  ["carol", "renato"].forEach((r, idx) => {
+    const p = players[r]; if (!p) return;
+    p.bodyGrp.scale.lerp(new THREE.Vector3(1, p.sitting ? 0.82 : 1, 1), 0.18);
+    if (p.moving && !p.sitting) {
+      const w = Math.sin(t * 11 + idx);
+      p.legL.rotation.x = w * 0.65; p.legR.rotation.x = -w * 0.65; p.armL.rotation.x = -w * 0.5; p.armR.rotation.x = w * 0.3;
+      p.bodyGrp.position.y = Math.abs(Math.sin(t * 11 + idx)) * 0.14;
+    } else {
+      p.legL.rotation.x *= 0.8; p.legR.rotation.x *= 0.8; p.armL.rotation.x *= 0.8; p.armR.rotation.x *= 0.8;
+      p.bodyGrp.position.y = p.sitting ? -0.22 : Math.sin(t * 2.5 + idx) * 0.04;
+    }
+    p.armL.rotation.z = (p.emoteType === "wave" && now < p.emoteUntil) ? (2.4 + Math.sin(t * 16) * 0.4) : 0.25;
+    if (now > p.exprUntil) p.faceMat.map = (((now + idx * 1400) % 3900) < 130) ? p.faces.blink : p.faces.normal;
+
+    const pos3 = p.group.position.clone(); pos3.y += 2.65; pos3.project(camera);
+    const vis = gameStarted && pos3.z < 1;
+    const sx = (pos3.x * 0.5 + 0.5) * window.innerWidth, sy = (-pos3.y * 0.5 + 0.5) * window.innerHeight;
+    p.nameEl.style.display = vis ? "block" : "none"; p.nameEl.style.left = sx + "px"; p.nameEl.style.top = sy + "px";
+    if (vis && now < p.bubbleUntil) { p.bubbleEl.style.display = "block"; p.bubbleEl.style.left = sx + "px"; p.bubbleEl.style.top = (sy - 20) + "px"; }
+    else p.bubbleEl.style.display = "none";
+  });
+
+  if (fireflyPoints && me && other) {
+    const spiral = gameStarted && togetherTimer > 2.6;
+    const midX = (me.group.position.x + other.group.position.x) * 0.5, midZ = (me.group.position.z + other.group.position.z) * 0.5, midY = (me.group.position.y + other.group.position.y) * 0.5;
+    for (let i = 0; i < fireflies.length; i++) {
+      const f = fireflies[i];
+      if (spiral && Math.hypot(f.x - midX, f.z - midZ) < 18) {
+        const a = t * 1.8 + f.spiralOffset, rad = 1.8 + (i % 5) * 0.45;
+        f.x += (midX + Math.cos(a) * rad - f.x) * 0.06; f.z += (midZ + Math.sin(a) * rad - f.z) * 0.06;
+        f.y += (midY + 1.0 + ((t * 0.7 + f.phase) % 2.4) - f.y) * 0.06;
+      } else {
+        if (!f.following && gameStarted && Math.hypot(f.x - me.group.position.x, f.z - me.group.position.z) < 3.4) f.following = localRole;
+        if (f.following && players[f.following]) {
+          const tp = players[f.following].group.position;
+          if (Math.hypot(f.x - tp.x, f.z - tp.z) > 16) f.following = null;
+          else {
+            const a = t * 1.4 + f.phase;
+            f.x += (tp.x + Math.cos(a) * 2.2 - f.x) * 0.035; f.z += (tp.z + Math.sin(a) * 2.2 - f.z) * 0.035;
+            f.y += (tp.y + 1.3 + Math.sin(t * 2.3 + f.phase) * 0.6 - f.y) * 0.04;
+          }
+        } else {
+          f.x = f.homeX + Math.sin(t * f.speed + f.phase) * 1.8;
+          f.z = f.homeZ + Math.cos(t * f.speed * 0.8 + f.phase) * 1.8;
+          f.y = f.homeY + Math.sin(t * 1.7 + f.phase) * 0.55;
+        }
+      }
+      fireflyPositions[i * 3] = f.x; fireflyPositions[i * 3 + 1] = f.y; fireflyPositions[i * 3 + 2] = f.z;
+    }
+    fireflyPoints.geometry.attributes.position.needsUpdate = true;
+  }
+
+  if (campfireLight) campfireLight.intensity = 2.0 + Math.sin(t * 9) * 0.35;
+  campfireSparks.forEach(cs => { cs.m.position.y += cs.sp; cs.m.position.x += Math.sin(t * 4 + cs.ph) * 0.006; if (cs.m.position.y > 2.8) { cs.m.position.y = 0.4; cs.m.position.x = (Math.random() - 0.5) * 0.7; } });
+  sunflowerHeads.forEach(s => { s.head.rotation.z = Math.sin(t * 1.5 + s.ph) * 0.12; });
+  logOrbs.forEach(lo => { lo.m.rotation.y = t * 1.8; lo.m.position.y = 1.0 + Math.sin(t * 2.5 + lo.id) * 0.18; });
+  crystalMeshes.forEach((m, i) => { m.rotation.y = t * 2.2; m.position.y = 1.1 + Math.sin(t * 2.6 + i) * 0.2; });
+  if (payphoneBlinkMesh) payphoneBlinkMesh.visible = (Math.floor(now / 380) % 2 === 0);
+  hiddenRuneSprites.forEach(sp => { const on = sp.userData.revealUntil && now < sp.userData.revealUntil; sp.material.opacity += ((on ? 0.95 : 0.04) - sp.material.opacity) * 0.08; });
+
+  for (let i = radarPulseRings.length - 1; i >= 0; i--) {
+    const rp = radarPulseRings[i]; rp.r += dt * 14; rp.m.scale.set(rp.r, rp.r, 1); rp.m.material.opacity = Math.max(0, 1 - rp.r / rp.maxR);
+    if (rp.r >= rp.maxR) { scene.remove(rp.m); radarPulseRings.splice(i, 1); }
+  }
+  for (let i = heartParticles.length - 1; i >= 0; i--) {
+    const hp = heartParticles[i]; hp.sp.position.y += hp.vy; hp.life -= dt * 0.65; hp.sp.material.opacity = Math.max(0, hp.life);
+    if (hp.life <= 0) { scene.remove(hp.sp); heartParticles.splice(i, 1); }
+  }
+
+  renderer.render(scene, camera);
+}
+
+initThree();
+setupControls();
+applyWorldVisuals();
+animate();
+</script>
+</body>
+</html>
